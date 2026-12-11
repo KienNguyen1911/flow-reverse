@@ -53,12 +53,45 @@ export function groupFrame(
   };
 }
 
-/** Cubic-bezier path between a node's output anchor and another node's input anchor. */
-export function edgePath(from: CanvasNode, to: CanvasNode): string {
-  const x1 = from.x + NODE_W;
-  const y1 = from.y + ANCHOR_Y;
-  const x2 = to.x;
-  const y2 = to.y + ANCHOR_Y;
+/** Anchor coordinates of a node's input (left) or output (right) dot. */
+export function nodeAnchor(n: CanvasNode, side: "in" | "out"): { x: number; y: number } {
+  return {
+    x: side === "out" ? n.x + NODE_W : n.x,
+    y: n.y + ANCHOR_Y,
+  };
+}
+
+/** Cubic-bezier SVG path between two canvas points. */
+export function bezierCurve(x1: number, y1: number, x2: number, y2: number): string {
   const mid = Math.max(40, Math.abs(x2 - x1) / 2);
   return `M ${x1} ${y1} C ${x1 + mid} ${y1}, ${x2 - mid} ${y2}, ${x2} ${y2}`;
+}
+
+/** Cubic-bezier path between a node's output anchor and another node's input anchor. */
+export function edgePath(from: CanvasNode, to: CanvasNode): string {
+  const p1 = nodeAnchor(from, "out");
+  const p2 = nodeAnchor(to, "in");
+  return bezierCurve(p1.x, p1.y, p2.x, p2.y);
+}
+
+/**
+ * Find the topmost node whose card or dot hit-box contains `(x, y)` in canvas space,
+ * excluding `excludeId`. Iterates back-to-front so overlapping top cards win.
+ */
+export function findTargetNodeAt(
+  nodes: CanvasNode[],
+  heights: Record<string, number>,
+  x: number,
+  y: number,
+  excludeId: string,
+): CanvasNode | null {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i];
+    if (n.id === excludeId) continue;
+    const h = nodeHeight(n, heights);
+    if (x >= n.x - 14 && x <= n.x + NODE_W + 14 && y >= n.y - 6 && y <= n.y + h + 6) {
+      return n;
+    }
+  }
+  return null;
 }

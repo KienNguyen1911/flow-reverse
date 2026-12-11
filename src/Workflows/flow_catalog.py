@@ -36,16 +36,41 @@ from typing import Optional
 from src.Bridge.flow_video.constants import OMNI12_MAX_DURATION_S_WITH_LAST_FRAME
 
 IMAGE_ASPECT_ENUM: dict[str, int] = {
-    # captured from the blocked ogiZ0b request, one per composer radio
+    # captured from the blocked ogiZ0b request (1..5 on 2026-10-28/11-03; 6..14 on 2026-12-10)
+    # Keep "16:9" first so callers falling back to the first key preserve the default.
     "16:9": 3,
     "9:16": 2,
     "4:3": 5,
     "1:1": 1,
     "3:4": 4,
+    "2:3": 6,
+    "3:2": 7,
+    "4:5": 8,
+    "5:4": 9,
+    "21:9": 10,
+    "1:4": 11,
+    "4:1": 12,
+    "1:8": 13,
+    "8:1": 14,
 }
 
-#: Composer order (left→right) as rendered by Google Flow.
-IMAGE_ASPECT_ORDER: tuple[str, ...] = ("16:9", "4:3", "1:1", "3:4", "9:16")
+#: Composer order (left column then right column) as rendered by Google Flow.
+IMAGE_ASPECT_ORDER: tuple[str, ...] = (
+    "8:1",
+    "4:1",
+    "21:9",
+    "16:9",
+    "3:2",
+    "4:3",
+    "5:4",
+    "1:8",
+    "1:4",
+    "9:16",
+    "2:3",
+    "3:4",
+    "4:5",
+    "1:1",
+)
 
 VIDEO_ASPECT_ENUM: dict[str, int] = {"9:16": 1, "16:9": 2}
 VIDEO_ASPECT_ORDER: tuple[str, ...] = ("16:9", "9:16")

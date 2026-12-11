@@ -74,22 +74,22 @@ luôn tỷ lệ trình bày đó và mặc lên người — quần ngắn thàn
 Ảnh ra bám tỷ lệ **sheet** (0.685 gần 0.755 hơn 0.44) ⇒ quần dài gấp ~1.6 lần thực tế. Đây là lỗi
 có hệ thống, không phải ngẫu nhiên: mỗi lần lấy sheet làm Ảnh 2 đều gặp.
 
-**Cách sửa — viết vào module 2 (`[GARMENT FIDELITY]`) một câu neo độ dài:**
+**Cách sửa — viết vào module 2 (`[GARMENT FIDELITY]`) một câu neo độ dài & giữ đúng phom của món đồ:**
 
 ```text
-Length is anchored to <<model>>'s body, never to the layout of <<garment>>: the sheet shows each
-piece enlarged and separated, so scale each hem to the body. The sweatshirt ends at the high hip.
-The shorts end at mid-thigh, above the knee, covering roughly the top third of the thigh.
+Length is anchored to <<model>>'s body according to each piece's true cut and volume in <<garment>>, never to the layout of <<garment>>: the sheet shows each piece enlarged and separated, so scale each hem to the body while preserving true garment width and drape. If the top is cut oversized or boxy, let it hang loose with dropped shoulders and wide sleeves, hem dropping to the low hip or upper thigh partially covering the shorts; if regular-fit, end at the high hip; if cropped, end above the navel at the natural waist. The shorts sit at mid-thigh, well above the knee, covering roughly the top third of the thigh.
 ```
 
 Quy tắc khi viết câu neo:
 
-1. **Neo vào mốc giải phẫu**, không dùng số đo pixel hay "dài/ngắn": `ends at the high hip`,
-   `ends at mid-thigh, above the knee`, `hem sits just below the knee`, `hem grazes the ankle bone`.
+1. **Neo vào mốc giải phẫu theo đúng phom cắt của áo/quần**, không dùng số đo pixel hay "dài/ngắn" chung chung và **không mặc định `high hip` cho mọi áo**:
+   - **Áo oversized / boxy / drop-shoulder hoodie, sweater, jacket hoặc boyfriend tee** (nhận biết trên sheet/flat-lay qua thân rộng ngang so với chiều dài, cầu vai trễ sâu dưới cổ áo, tay áo phồng rộng): **bắt buộc** mô tả rõ độ rộng và neo gấu ở **low hip hoặc upper thigh** (`hangs loose and boxy away from the waist, with the hem dropping to the low hip or upper thigh, partially covering the shorts/trousers`).
+   - **Áo regular-fit / ôm vừa:** `ends at the high hip`.
+   - **Áo croptop / baby tee:** `ends above the navel / at the natural waist`.
+   - **Quần short / chân váy ngắn:** `sit at mid-thigh, well above the knee`, `hem sits just below the knee`, `hem grazes the ankle bone`.
 2. **Một câu cho mỗi món có gấu** — áo, quần/váy, chân váy. Món phụ kiện không cần.
-3. **Không mô tả lại phom** — phom vẫn do `<<garment>>` quyết định. Câu này chỉ chốt **gấu nằm ở đâu**.
-4. Nếu Ảnh 2 là **người mặc thật** (ảnh Shopee, lookbook) thì **bỏ câu neo** — tỷ lệ đã đúng sẵn,
-   thêm câu neo chỉ tạo mâu thuẫn với pixel.
+3. **Phải khoá cả độ rộng phom áo nếu là đồ rộng/oversized** — nếu `<<garment>>` là sheet hay flat-lay của một chiếc áo oversized/boxy (thân vuông rộng, cầu vai trễ, tay phồng), agent PHẢI ghi rõ phom rộng + vị trí gấu ở hông dưới/đùi trên, **tuyệt đối không** viết `ends at the high hip`.
+4. Nếu Ảnh 2 là **người mặc thật** (ảnh Shopee, lookbook) thì **không cần câu quy đổi tỷ lệ sheet**, nhưng vẫn **phải** ghi rõ độ rộng, cầu vai trễ, độ phồng tay và điểm rơi gấu áo (`low hip / upper thigh` vs `high hip`) trong `[GARMENT FIDELITY]` để model không tự bóp phom thành ôm sát.
 
 > Vì sao không chỉ dựa vào `<<garment>>` wins: ảnh sheet **không có người**, nên model không có cách
 > nào suy ra gấu quần nằm ở đâu trên cơ thể. Nó chỉ thấy một hình chữ nhật đen cao bằng 0.755 chiều
@@ -109,7 +109,7 @@ với nhau — model đọc từ đầu đến cuối, module đứng trước t
 
 | # | Module | Mức | Kiểm soát điều gì |
 | :--- | :--- | :--- | :--- |
-| 1 | `[IDENTITY LOCK]` | Critical | Chỉ nói "Ảnh 1 là nguồn duy nhất" + không beautify. **Không** mô tả lại mắt/mũi/môi/tóc — pixel của Ảnh 1 đã mang thông tin đó |
+| 1 | `[IDENTITY LOCK]` | Critical | Chỉ nói "Ảnh 1 là nguồn duy nhất" cho khuôn mặt lẫn vóc dáng bên dưới; còn độ rộng/phom đồ ngoài do Ảnh 2 quyết định + không beautify/slim/reshape. **Không** mô tả lại mắt/mũi/môi/tóc — pixel của Ảnh 1 đã mang thông tin đó |
 | 2 | `[GARMENT FIDELITY]` | Critical | Trang phục từ Ảnh 2: phom, màu, chất liệu, may, layering, nhãn/mác có thật trên đồ |
 | 3 | `[ANATOMY & POSE]` | High | Tỷ lệ cơ thể gốc, tư thế, hướng thân **và hướng đầu/mắt riêng** |
 | 4 | `[HEIGHT & PROPORTION OPTIMIZATION]` | High | Cách máy ảnh ghi lại cơ thể: góc, khoảng cách, tiêu cự, bố cục, silhouette |
@@ -209,23 +209,27 @@ Khối tư thế chèn tương ứng với mode đã chọn:
 
 ```text
 --- Mode A (default) ---
-Preserve the model's exact body proportions, height and silhouette from <<model>>:
-long unbroken leg line, visible waist-to-hip transition, natural anatomical proportions,
-no shortening of the torso, no widening of the shoulders, no limb stretching.
+Preserve the model's exact anatomical body proportions, bone structure and height from <<model>>:
+long unbroken leg line, natural anatomical proportions, no shortening of the torso,
+no limb stretching — while letting the outer garment silhouette, shoulder drop, sleeve volume
+and torso width follow <<garment>> faithfully (never cinch or shrink an oversized or boxy garment
+to expose the waist).
 Body turned about thirty to forty-five degrees away from the camera so the silhouette reads tall
 and narrow, shoulders and hips presented at a three-quarter angle instead of square-on,
 near shoulder lower than the far shoulder, weight settled on the back leg,
 the front foot placed forward without crossing the body's vertical centerline,
-one arm relaxed away from the torso to keep the waistline visible.
+one arm relaxed slightly away from the torso so the garment's side silhouette and drape read clearly.
 Head turned gently back toward the camera on the neck, so the face stays readable while the torso
 keeps its three-quarter angle; eyes toward the lens or just beside it, chin level.
 ```
 
 ```text
 --- Mode B (garment fidelity) ---
-Preserve the model's exact body proportions, height and silhouette from <<model>>:
-long unbroken leg line, visible waist-to-hip transition, natural anatomical proportions,
-no shortening of the torso, no widening of the shoulders, no limb stretching.
+Preserve the model's exact anatomical body proportions, bone structure and height from <<model>>:
+long unbroken leg line, natural anatomical proportions, no shortening of the torso,
+no limb stretching — while letting the outer garment silhouette, shoulder drop, sleeve volume
+and torso width follow <<garment>> faithfully (never cinch or shrink an oversized or boxy garment
+to expose the waist).
 The model stands naturally upright, facing almost directly toward the camera with a subtle
 five to ten degree body rotation. Maintain a narrow, balanced standing position with both legs
 naturally extended and approximately five to eight centimetres of visible space between the feet.
@@ -306,8 +310,7 @@ distance and let no foot read oversized.
 Composition: crown 12 percent below the top edge, soles 12 percent above the bottom edge, figure
 filling 76 percent of the frame height, both feet visible and grounded.
 Posture: upright spine, relaxed shoulders, balanced pelvis.
-Visual Silhouette: one continuous vertical line from shoulders through waist, hips, knees and
-ankles, thighs and calves individually distinguishable, legs never merging into one mass.
+Visual Silhouette: clean vertical alignment from head to ankles without compressing garment volume, thighs and calves distinct, legs never merging into one mass.
 Anatomical Integrity: realistic joints, consistent limb lengths and the original body structure of
 <<model>>.
 [END HEIGHT & PROPORTION OPTIMIZATION]
@@ -377,14 +380,14 @@ mất khả năng định vị lỗi.
 Try-on photograph of the exact same model from <<model>>, wearing the exact garment from <<garment>>.
 
 [IDENTITY LOCK]
-Preserve the exact identity, facial features, hairstyle, hair colour and skin texture of the model in <<model>>. <<model>> is the sole identity reference. Do not beautify, slim, symmetrise or age the face.
+Preserve exact face, hair, skin and underlying body frame of <<model>>. <<model>> is the sole identity reference; do not beautify or slim, while outer garment volume and shoulder drop follow <<garment>>.
 
 [GARMENT FIDELITY]
-Reproduce the complete outfit from <<garment>> exactly: <name each visible garment from <<garment>> by category and colour — visible elements only>. Seams, weave, trims, hardware and any label that is physically part of the garment are reproduced; anything hidden behind the body, hair or another layer is not invented or restyled. Where this description and <<garment>> disagree, <<garment>> wins. Do not redesign, simplify, recolour or re-proportion any element.
-<sheet as <<garment>>? add the length sentence from §2.1.1>
+Reproduce the complete outfit from <<garment>> exactly, locking its true cut and volume: <name each visible garment by category, colour, fit/volume (oversized boxy, dropped shoulders, wide sleeves vs fitted) and hem level>. Never tailor, taper at the waist or shrink an oversized garment to hug <<model>>. Seams, weave, trims, hardware and any label that is physically part of the garment are reproduced; hidden layers are not invented. <<garment>> wins on any conflict. Do not redesign, recolour or re-proportion.
+<sheet as <<garment>>? add §2.1.1 length anchor>
 
 [ANATOMY & POSE]
-<insert the prompt_core of the chosen pose from §2.2.1a, or the Mode A / Mode B block, plus the shared stance clause>
+<insert chosen §2.2.1a pose prompt_core or Mode A/B block + shared stance>
 Head turned gently back toward the camera on the neck so the face stays readable while the torso keeps its angle; chin level, eyes to the lens or just beside it.
 
 [HEIGHT & PROPORTION OPTIMIZATION]
@@ -393,17 +396,17 @@ Camera Perspective: full-body fashion photography, camera at waist level with a 
 Lens: 50mm equivalent field of view; focal length alone does not compress or elongate, so hold that distance and let no foot read oversized.
 Composition: crown 12 percent below the top edge, soles 12 percent above the bottom edge, figure filling 76 percent of the frame height, both feet visible and grounded.
 Posture: upright spine, relaxed shoulders, balanced pelvis.
-Visual Silhouette: one continuous vertical line from shoulders through waist, hips, knees and ankles, thighs and calves individually distinguishable, legs never merging into one mass.
+Visual Silhouette: clean vertical alignment from head to ankles without compressing garment volume, thighs and calves distinct, legs never merging into one mass.
 Anatomical Integrity: realistic joints, consistent limb lengths and the original body structure of <<model>>.
 [END HEIGHT & PROPORTION OPTIMIZATION]
 
 [ENVIRONMENT & LIGHTING]
-If <<background>> is provided: take only the space, surfaces, ambient light and shadow behaviour from it — never the person or the garment from <<background>>. If <<background>> is not provided: clean minimalist studio with a curved white cyclorama wall and floor, soft directional daylight and realistic light falloff.
+If <<background>> is provided: take only space, surfaces and lighting from it — never the person or the garment from <<background>>. If <<background>> is not provided: minimalist studio with a curved white cyclorama wall and floor and soft directional daylight.
 
 [PHOTOGRAPHY AESTHETICS]
-Raw candid fashion photography, natural lifestyle editorial aesthetic, realistic skin texture with visible pores, authentic fabric weave, subtle film grain, natural photographic imperfections, no plastic skin.
+Raw candid fashion photography, natural lifestyle editorial aesthetic, realistic skin texture with visible pores, authentic fabric weave, subtle film grain, no plastic skin.
 
-Constraints: the face, hair and body remain exactly those of <<model>>, with no altered facial identity; the outfit is copied from <<garment>> exactly, with no garment redesign, no recoloured or missing element and no added marks beyond what the reference garment actually carries; the anatomy of <<model>> stays undistorted, with no stretched limbs, no elongated legs, no artificial body stretching, no crossed legs, no overlapping thighs and no legs merging into one mass; full-body framing with no cropped head or feet, no wide-angle or high-angle distortion and no tilted horizon; no text, no added logos, no UI, no cards, no border, no collage.
+Constraints: face, hair and body remain <<model>> with no altered facial identity or build; outfit copied from <<garment>> with no shrinking or tailoring oversized garments into a slim fit, no waist cinching on boxy tops, no garment redesign, no missing element and no added marks beyond what the reference garment actually carries; undistorted anatomy with no stretched limbs, no elongated legs, no artificial body stretching, no crossed legs, no overlapping thighs and no legs merging into one mass; full-body framing with no cropped head or feet, no wide-angle or high-angle distortion and no tilted horizon; no text, no added logos, no UI, no cards, no border, no collage.
 ```
 
 #### 2.2.3a Token tham chiếu — `<<model>>` / `<<garment>>` / `<<background>>`
@@ -443,8 +446,8 @@ Quy tắc khi viết prompt:
 
 > Ba chỗ điền trong template:
 >
-> - `<name each visible garment ...>` — agent đọc `<<garment>>` rồi liệt kê **món nhìn thấy được**
->   (áo, váy, tất, giày). Không suy diễn lớp bên trong bị che, không tự thêm chi tiết cho đẹp.
+> - `<name each visible garment ...>` — agent đọc trực tiếp `<<garment>>` rồi liệt kê **món nhìn thấy được**
+>   (áo, quần, váy, tất, giày) KÈM **độ rộng & phom cắt thật** (`heavily oversized boxy fit`, `deeply dropped shoulder seams sitting down on the upper arm`, `wide voluminous sleeves pooling at the ribbed cuffs`, `relaxed wide-leg` hay `slim-fitted`), **độ rũ thân áo** (rộng thùng thình che đường eo hay ôm sát), và **mốc gấu thật trên người** (`low hip / upper thigh covering the shorts` vs `high hip` vs `cropped above waist`). Không suy diễn lớp bên trong bị che, không tự thêm chi tiết cho đẹp, và **không bóp đồ oversized thành slim-fit**.
 > - `<insert the prompt_core ...>` — pose thật từ §2.2.1a, hoặc block Mode A/B nếu không dùng
 >   thư viện.
 > - `<<background>>` — nếu node chỉ nối hai ảnh, **xoá hẳn khối `[ENVIRONMENT & LIGHTING]`** chứa
@@ -624,7 +627,7 @@ Có đúng **hai câu** phải thay trong template §2.2.3:
 
 | Câu gốc (try-on) | Câu plate |
 | :--- | :--- |
-| `[GARMENT FIDELITY] Reproduce the complete outfit from <<garment>> exactly, ...` | `Reproduce the complete outfit from <<model>> exactly, ...` — giữ nguyên phần đuôi |
+| `[GARMENT FIDELITY] Reproduce the complete outfit from <<garment>> exactly, locking its true cut and volume: ...` | `Reproduce the complete outfit from <<model>> exactly, locking its true cut and volume: ...` — giữ nguyên phần đuôi |
 | `If <<background>> is provided: take only the space ... If <<background>> is not provided: ...` | **xoá hẳn khối `[ENVIRONMENT & LIGHTING]`**, thay bằng câu studio ở §2.5.2 |
 
 Sau khi sửa, prompt plate **không được còn `<<garment>>` hay `<<background>>` nào** — node plate

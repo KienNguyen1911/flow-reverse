@@ -8,6 +8,7 @@ import {
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
   Plus,
+  Trash,
   X,
 } from "@phosphor-icons/react";
 import { OrderBadge } from "../node-badge/NodeBadges";
@@ -59,7 +60,7 @@ export function LinkingBanner() {
     <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-acc/40 bg-panel/95 backdrop-blur-md text-[12px] text-acc shadow-lg select-none">
       <LinkSimple size={14} className="animate-pulse" />
       <span>
-        Đang nối: bấm vào chấm đối diện để liên kết (Nhấn{" "}
+        Đang kéo nối: thả vào node đích để liên kết (Nhấn{" "}
         <kbd className="font-mono bg-panel2 px-1 rounded text-[11px]">Esc</kbd> để hủy)
       </span>
     </div>
@@ -75,6 +76,7 @@ export function SelectionToolbar({
   onAddToGroup,
   onRemoveFromGroup,
   onClearSelection,
+  onDeleteSelection,
 }: {
   selectedIds: string[];
   groups: CanvasGroup[];
@@ -83,6 +85,7 @@ export function SelectionToolbar({
   onAddToGroup: (groupId: string) => void;
   onRemoveFromGroup: (groupId: string) => void;
   onClearSelection: () => void;
+  onDeleteSelection: () => void;
 }) {
   return (
     <div className="absolute left-3 top-3 z-20 flex flex-col gap-1.5">
@@ -137,6 +140,15 @@ export function SelectionToolbar({
           )}
           <button
             type="button"
+            onClick={onDeleteSelection}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-err/45 bg-err/10 font-bold text-err hover:bg-err/20 transition-colors cursor-pointer"
+            title="Xóa các node đã chọn (Del)"
+          >
+            <Trash size={11} weight="bold" />
+            Xóa
+          </button>
+          <button
+            type="button"
             onClick={onClearSelection}
             className="text-mut hover:text-fg cursor-pointer"
             title="Bỏ chọn (Esc)"
@@ -150,7 +162,8 @@ export function SelectionToolbar({
         <div className="text-[10.5px] text-mut bg-panel/85 border border-line rounded-ctl px-2.5 py-1.5 max-w-[300px] leading-relaxed">
           Kéo chuột trên nền để <strong className="text-fg">quét chọn</strong> node · Giữ{" "}
           <kbd className="font-mono bg-panel2 px-1 rounded text-[10px]">Shift</kbd> + click để chọn
-          từng node · Ctrl+G để gom nhóm.
+          từng node · <kbd className="font-mono bg-panel2 px-1 rounded text-[10px]">Del</kbd> xóa
+          node đã chọn · Ctrl+G để gom nhóm.
         </div>
       )}
     </div>
@@ -228,7 +241,8 @@ export function NavigationHint() {
     <div className="absolute right-3 bottom-3 z-20 text-[10.5px] text-mut bg-panel/85 border border-line rounded-ctl px-2.5 py-1.5 max-w-[340px] leading-relaxed">
       Kéo nền để <strong className="text-fg">quét chọn</strong> ·{" "}
       <kbd className="font-mono bg-panel2 px-1 rounded text-[10px]">Shift</kbd>+click chọn từng
-      node · Giữ <kbd className="font-mono bg-panel2 px-1 rounded text-[10px]">Space</kbd> hoặc
+      node · <kbd className="font-mono bg-panel2 px-1 rounded text-[10px]">Del</kbd> xóa node đã
+      chọn · Giữ <kbd className="font-mono bg-panel2 px-1 rounded text-[10px]">Space</kbd> hoặc
       chuột giữa để <strong className="text-fg">di chuyển canvas</strong>.
     </div>
   );
@@ -237,7 +251,9 @@ export function NavigationHint() {
 export function FileDropOverlay() {
   return (
     <div className="absolute inset-0 z-30 grid place-items-center bg-acc/5 pointer-events-none">
-      <span className="text-[13px] font-semibold text-acc">Thả ảnh để tạo node Ảnh tham chiếu</span>
+      <span className="text-[13px] font-semibold text-acc">
+        Thả ảnh hoặc video để tạo node Tham chiếu
+      </span>
     </div>
   );
 }

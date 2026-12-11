@@ -36,16 +36,21 @@ COORDINATE_SHEET_SECTIONS: tuple[str, ...] = (
 #: Ngoại lệ có chủ đích của quy tắc "một món": sheet có 2–6 món, có chữ, không rembg.
 COORDINATE_SHEET_RULE = (
     "Produce the COORDINATE SHEET deliverable defined by §2 and the §3.1 template: the "
-    "complete outfit as a ghost-mannequin flat-lay PLUS editorial typography — sheet "
-    "title, issue number, numbered callouts (01..0N, in dressing order), three DETAIL "
-    "crops and a five-swatch COLOR PALETTE. Include every piece visible in the reference: "
-    "top, bottom, bag and shoes. Never a plain flat-lay without typography. The output is "
-    "a deliverable: never feed it to rembg, never use it as a video first frame."
+    "complete outfit as a deconstructed ghost-mannequin flat-lay PLUS editorial typography — "
+    "numbered callouts (01..0N, in dressing order), three DETAIL crops and a five-swatch "
+    "COLOR PALETTE. Strictly NO top header title and NO issue number ('NO. 01') at the top "
+    "so the items get maximum canvas space. Keep top and bottom garments completely separated "
+    "with visible white space between them (never overlap or layer the top over the trousers/skirt), "
+    "and strictly preserve each garment's true aspect ratio, length-to-width ratio and flare "
+    "from the reference. Include every piece visible in the reference: top, bottom, bag and "
+    "shoes. Never a plain flat-lay without typography. The output is a deliverable: never "
+    "feed it to rembg, never use it as a video first frame."
 )
 
 COORDINATE_SHEET_EXCLUDE = (
-    "human body, face, hands, hair, background scenery, props, and any garment or "
-    "accessory that is not in the reference"
+    "human body, face, hands, hair, background scenery, props, top header title, issue "
+    "number header, overlapping top-over-bottom garments, and any garment or accessory "
+    "that is not in the reference"
 )
 
 
@@ -246,8 +251,14 @@ class PromptAgent:
                 "- **Chế độ COORDINATE SHEET** (ảnh này là deliverable, không phải nguyên liệu).",
                 f"  → {COORDINATE_SHEET_RULE}",
                 f"  → Ảnh phải KHÔNG có: {COORDINATE_SHEET_EXCLUDE}.",
-                "  → Bắt buộc có typography: title + `NO. <số>`, callout 01..0N theo thứ "
-                "tự mặc, 3 ô `DETAIL`, 5 swatch `COLOR PALETTE`.",
+                "  → KHÔNG tạo header title hay `NO. <số>` ở đầu trang để tối ưu không gian cho các item.",
+                "  → TÁCH BIỆT RÕ ÁO VÀ QUẦN/VÁY: phải có khoảng trắng nền rõ rệt giữa áo và quần "
+                "(hoặc đặt tách rời lệch trục nếu áo dáng dài); tuyệt đối KHÔNG vẽ áo đè/trùm lên "
+                "quần làm che mất cạp quần, và KHÔNG dùng cụm 'worn over' / 'draped over'.",
+                "  → GIỮ ĐÚNG TỶ LỆ THẬT CỦA GARMENT: bảo toàn chính xác tỷ lệ dài/rộng, độ dài tà áo, "
+                "độ rộng và độ xòe ống quần của từng món theo đúng ảnh gốc.",
+                "  → Bắt buộc có typography: callout 01..0N theo thứ tự mặc, 3 ô `DETAIL`, "
+                "5 swatch `COLOR PALETTE`.",
                 "  → Negative phải BỎ `no text`, `no collage`, `no grid`, `no multiple "
                 "items` — chúng xoá đúng thứ sheet cần.",
                 "  → Ảnh này là deliverable: không đưa vào `cutout_items`, không dùng làm "
@@ -269,6 +280,18 @@ class PromptAgent:
                 "- Clip này nối tiếp clip trước: dùng frame cuối của clip trước làm starting frame."
             )
 
+        if not is_video and not self.is_item_task(task):
+            garment_ref = "`<<model>>`" if task.plate_mode else "`<<garment>>`"
+            lines.extend([
+                f"- **Khoá đúng phom dáng & độ rộng trang phục từ {garment_ref}:**",
+                f"  → Phân tích và ghi rõ vào `[GARMENT FIDELITY]` đúng form dáng thật của đồ "
+                "(ví dụ: `heavily oversized boxy fit`, `relaxed baggy`, `wide-leg` hay `slim-fit`), "
+                "vị trí cầu vai (`deeply dropped shoulder seams sitting down on the upper arm` hay `set-in shoulders`), "
+                "độ phồng/rộng tay áo (`wide voluminous sleeves pooling at the cuffs`), độ rũ thân áo "
+                "và đúng mốc gấu trên cơ thể (`low hip / upper thigh` cho áo oversized, `high hip` cho áo vừa, `cropped` cho áo lửng).",
+                "  → Tuyệt đối KHÔNG bóp phom đồ oversized/boxy thành slim-fit hay siết eo ôm sát thân người mẫu.",
+            ])
+
         if rel_files:
             lines.extend([
                 "- Token tham chiếu BẮT BUỘC (khai báo một lần ở đầu prompt, dùng lại trong thân):",
@@ -282,7 +305,8 @@ class PromptAgent:
             if not is_video:
                 lines.extend(self._image_role_lines(task, rel_files))
                 lines.append(
-                    "  => ĐỌC TRỰC TIẾP các file trên (màu sắc, phom dáng, chất liệu vải, chi tiết may mặc) "
+                    "  => ĐỌC TRỰC TIẾP các file trên (màu sắc, độ rộng/oversized hay slim-fit, "
+                    "cầu vai trễ hay vừa vai, độ phồng tay, chất liệu vải, chi tiết may mặc và vị trí gấu) "
                     "để prompt khớp 100% với sản phẩm thật."
                 )
         else:
@@ -313,16 +337,20 @@ class PromptAgent:
                 "Câu mở đầu dùng đúng nguyên văn:",
                 f'"{sheet_opener}"' if sheet_opener else "<câu mở đầu của §3.1>",
                 "Tiếp theo là đúng các khối sau, giữ nguyên tên khối và thứ tự:",
-                "  LAYOUT — title góc trên trái, `NO. <số>` góc trên phải, bộ đồ xếp dọc ở",
-                "    giữa, callout 01..0N theo thứ tự mặc, 3 ô DETAIL xếp dọc bên phải,",
-                "    5 swatch `COLOR PALETTE` ở góc dưới trái.",
+                "  LAYOUT — KHÔNG có header title hay `NO. <số>` ở đầu trang; áo và quần/váy",
+                "    tách biệt hoàn toàn bằng khoảng trắng nền rõ rệt (không đè lên nhau, thấy",
+                "    trọn cạp quần), callout 01..0N theo thứ tự mặc, 3 ô DETAIL xếp dọc bên",
+                "    phải, 5 swatch `COLOR PALETTE` ở góc dưới trái.",
                 "  OUTFIT — 5 dòng: Overall / Upper body / Lower body / Sleeves and materials /",
-                "    Accessories.",
-                "  FIDELITY LOCKS — 3–6 chi tiết dễ bị model sửa sai.",
-                "  DO NOT ADD — món không có trong reference.",
-                "  TYPE & LIGHT — 2 typeface, 3 chất liệu đọc được, high-key softbox.",
+                "    Accessories (tả từng món độc lập đúng tỷ lệ thật, cấm viết 'worn/draped over').",
+                "  FIDELITY LOCKS — khoá tỷ lệ dài/rộng thật của từng garment + khoá tách rời",
+                "    áo và quần + 3–6 chi tiết dễ bị model sửa sai.",
+                "  DO NOT ADD — top header title, issue number, và món không có trong reference.",
+                "  TYPE & LIGHT — 2 typeface (callout + label/caption, không header title),",
+                "    3 chất liệu đọc được, high-key softbox.",
                 "  Negative — KHÔNG được chứa `no text`, `no collage`, `no grid`,",
-                "    `no multiple items`; PHẢI có no person / no model / no face / no hands.",
+                "    `no multiple items`; PHẢI có no person / no model / no face / no hands /",
+                "    no top header title / no issue number header / no overlapping garments.",
                 "Không lời chào, không giải thích, không header dạng '[Prompt 1]'.",
                 "```markdown",
                 "<prompt coordinate sheet tiếng Anh>",
@@ -410,16 +438,20 @@ class PromptAgent:
             ]
         if count >= 3:
             return [
-                "  → Vai trò ảnh: ảnh thứ 1 = MODEL (identity: mặt, tóc, dáng — giữ nguyên).",
-                "     ảnh thứ 2 = GARMENT (trang phục cần mặc — chép đúng phom, màu, chất liệu).",
+                "  → Vai trò ảnh: ảnh thứ 1 = MODEL (identity: mặt, tóc, tỷ lệ cơ thể bên dưới — giữ nguyên).",
+                "     ảnh thứ 2 = GARMENT (trang phục cần mặc — khoá chặt độ rộng/volume, phom dáng "
+                "[oversized boxy / drop-shoulder / balloon sleeves / wide-leg hay slim-fit], "
+                "mốc gấu thật, màu sắc, chất liệu; không bóp phom rộng thành ôm sát theo thân MODEL).",
                 "     ảnh thứ 3 = BACKGROUND (bối cảnh + ánh sáng — kế thừa).",
                 "     Thứ tự này cố định và ánh xạ vào `<<model>>` / `<<garment>>` / `<<background>>`.",
                 *self._sheet_garment_lines(rel_files[1:2], garment_slot="<<garment>>"),
             ]
         if count == 2:
             return [
-                "  → Vai trò ảnh: ảnh thứ 1 = MODEL (identity: mặt, tóc, dáng — giữ nguyên).",
-                "     ảnh thứ 2 = GARMENT (trang phục cần mặc — chép đúng phom, màu, chất liệu).",
+                "  → Vai trò ảnh: ảnh thứ 1 = MODEL (identity: mặt, tóc, tỷ lệ cơ thể bên dưới — giữ nguyên).",
+                "     ảnh thứ 2 = GARMENT (trang phục cần mặc — khoá chặt độ rộng/volume, phom dáng "
+                "[oversized boxy / drop-shoulder / balloon sleeves / wide-leg hay slim-fit], "
+                "mốc gấu thật, màu sắc, chất liệu; không bóp phom rộng thành ôm sát theo thân MODEL).",
                 "     Không có ảnh bối cảnh riêng: dùng studio trơn ở module Environment của skill,",
                 "     KHÔNG kế thừa bối cảnh ảnh 2 (ảnh Shopee ngoài đường sẽ lọt vào khung).",
                 *self._sheet_garment_lines(rel_files[1:2], garment_slot="<<garment>>"),
@@ -448,13 +480,17 @@ class PromptAgent:
             return []
         return [
             "  → ẢNH TRANG PHỤC LÀ COORDINATE SHEET (flat-lay): các món xếp rời, cùng cỡ,",
-            "     không có người mặc. BẮT BUỘC thêm câu neo độ dài vào `[GARMENT FIDELITY]`,",
-            "     neo vào MỐC GIẢI PHẪU (không dùng số đo, không nói 'dài/ngắn'):",
-            f"       Length is anchored to <<model>>'s body, never to the layout of {garment_slot}:",
-            "       the sheet shows each piece enlarged and separated, so scale each hem to the body.",
-            "       The top ends at the high hip. The shorts end at mid-thigh, above the knee.",
-            "     Mỗi món có gấu một câu. Câu này chỉ chốt GẤU NẰM Ở ĐÂU; phom vẫn do ảnh quyết.",
-            "     Ảnh là NGƯỜI MẶC THẬT thì KHÔNG thêm. Xem skill §2.1.1.",
+            "     không có người mặc. BẮT BUỘC thêm câu neo độ dài & độ rộng phom vào `[GARMENT FIDELITY]`,",
+            "     neo vào MỐC GIẢI PHẪU theo ĐÚNG FORM CẮT của đồ (không dùng số đo, không mặc định `high hip` cho mọi áo):",
+            f"       Length is anchored to <<model>>'s body according to each piece's true cut and volume in {garment_slot},",
+            f"       never to the layout of {garment_slot}: the sheet shows each piece enlarged and separated, so scale each hem",
+            "       to the body while preserving true garment width and drape.",
+            "       - Nếu áo dáng oversized / boxy / drop-shoulder / tay phồng (hoodie, sweatshirt, boyfriend tee): ghi rõ áo rũ rộng che eo, "
+            "hem drops to the low hip or upper thigh, partially covering the shorts.",
+            "       - Nếu áo regular-fit: ends at the high hip. Nếu áo cropped: ends above the waist.",
+            "       - Nếu quần shorts / chân váy ngắn: sit at mid-thigh, well above the knee.",
+            "     Mỗi món có gấu một câu theo đúng phom thật của ảnh; không ép áo oversized về high hip.",
+            "     Ảnh là NGƯỜI MẶC THẬT thì bỏ câu quy đổi tỷ lệ sheet nhưng vẫn ghi rõ độ rộng & điểm rơi gấu. Xem skill §2.1.1.",
         ]
 
     def _load_script_context(self, task: NodePromptTask) -> Optional[LookbookScript]:
@@ -566,6 +602,7 @@ class PromptAgent:
     async def generate_prompt_for_node(self, task: NodePromptTask) -> NodePromptResult:
         """Executes prompt generation for a single canvas node."""
         t0 = time.perf_counter()
+        self.skill_mgr.reload()
         skill = self.select_skill(task)
         upstream_files = self.resolve_upstream_files(task.upstream_media_urls)
         is_sheet = self.is_item_task(task)

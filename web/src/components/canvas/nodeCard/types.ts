@@ -31,7 +31,7 @@ export interface CanvasNodeCardProps extends NodeOptionLists {
   onSourcesChange: (sids: string[]) => void;
   onRemove: () => void;
   onRun: () => void;
-  onDot: (side: "in" | "out") => void;
+  onDot: (side: "in" | "out", e: React.PointerEvent) => void;
   onUpload: (file: File) => void;
   onOpenDrawer: (id: string, section?: DrawerSection) => void;
   onOpenPromptEditor: (id: string) => void;

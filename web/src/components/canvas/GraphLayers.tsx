@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { CheckCircle, Play, X } from "@phosphor-icons/react";
-import { edgePath, groupFrame } from "./geometry";
-import type { CanvasGroup, CanvasNode, FocusLink, NodeStatus, Rect } from "./types";
+import { bezierCurve, edgePath, groupFrame, nodeAnchor } from "./geometry";
+import type { CanvasGroup, CanvasNode, FocusLink, LinkingState, NodeStatus, Rect } from "./types";
 
 // Visual layers drawn inside the transformed graph space, behind/around the node cards.
 
@@ -9,10 +9,28 @@ import type { CanvasGroup, CanvasNode, FocusLink, NodeStatus, Rect } from "./typ
 export function EdgesLayer({
   edges,
   focusLink,
+  linking,
+  nodeById,
 }: {
   edges: { from: CanvasNode; to: CanvasNode }[];
   focusLink: FocusLink | null;
+  linking?: LinkingState | null;
+  nodeById?: Map<string, CanvasNode>;
 }) {
+  const originNode = linking ? nodeById?.get(linking.id) : undefined;
+  let previewPath: string | null = null;
+  if (linking && originNode) {
+    const originAnchor = nodeAnchor(originNode, linking.side);
+    const targetNode = linking.targetId ? nodeById?.get(linking.targetId) : undefined;
+    const endPt = targetNode
+      ? nodeAnchor(targetNode, linking.side === "out" ? "in" : "out")
+      : { x: linking.x, y: linking.y };
+    previewPath =
+      linking.side === "out"
+        ? bezierCurve(originAnchor.x, originAnchor.y, endPt.x, endPt.y)
+        : bezierCurve(endPt.x, endPt.y, originAnchor.x, originAnchor.y);
+  }
+
   return (
     <svg
       className="absolute left-0 top-0 overflow-visible pointer-events-none"
@@ -59,6 +77,16 @@ export function EdgesLayer({
           </g>
         );
       })}
+      {previewPath && (
+        <path
+          d={previewPath}
+          fill="none"
+          stroke="var(--color-acc)"
+          strokeWidth={2.5}
+          strokeDasharray="6 4"
+          markerEnd="url(#cv-arrow)"
+        />
+      )}
     </svg>
   );
 }

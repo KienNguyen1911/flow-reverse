@@ -1,9 +1,11 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { BookmarkSimple, FloppyDisk } from "@phosphor-icons/react";
 import { api } from "../../api";
-import type { LibraryItem, NodeMediaOptions } from "../../types";
+import type { LibraryItem, NodeMediaOptions, PromptCategory } from "../../types";
 import { useLimits, useScriptClips } from "../../hooks";
 import { CanvasDrawer } from "../CanvasDrawer";
 import { PromptEditorModal } from "../prompt/PromptBits";
+import { PromptLibraryModal } from "../PromptLibraryModal";
 import { DeliveryModal } from "../DeliveryModal";
 import { MediaPreviewModal, type PreviewMediaItem } from "../MediaPreviewModal";
 import { CanvasContextMenu } from "./CanvasContextMenu";
@@ -83,6 +85,15 @@ export const CanvasPanel = forwardRef<CanvasPanelHandle, CanvasPanelProps>(funct
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [nodeHeights, setNodeHeights] = useState<Record<string, number>>({});
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [promptLibState, setPromptLibState] = useState<{
+    open: boolean;
+    draft?: {
+      prompt: string;
+      category?: PromptCategory;
+      title?: string;
+      imageUrl?: string | null;
+    } | null;
+  }>({ open: false, draft: null });
 
   const nodes = graph.nodes;
   const groups = graph.groups;
@@ -236,19 +247,7 @@ export const CanvasPanel = forwardRef<CanvasPanelHandle, CanvasPanelProps>(funct
     setDrawerNodeId(id);
   }, []);
 
-  useCanvasKeyboard({
-    contextMenu,
-    setContextMenu,
-    linking,
-    setLinking,
-    drawerNodeId,
-    setDrawerNodeId,
-    selectedRef,
-    setSelectedIds,
-    onGroupSelection: createGroupFromSelection,
-  });
-
-  const { addNodeAt, addNode, removeNode, uploadRef, addReferenceNode, dropFiles, handleDotClick } =
+  const { addNodeAt, addNode, removeNode, removeMany, uploadRef, addReferenceNode, dropFiles, beginLinkDrag } =
     useNodeActions({
       nodes,
       opts,
@@ -257,6 +256,7 @@ export const CanvasPanel = forwardRef<CanvasPanelHandle, CanvasPanelProps>(funct
       showToast,
       viewRef,
       viewportRef,
+      heightRef,
       setContextMenu,
       setSelectedIds,
       linking,
@@ -268,16 +268,49 @@ export const CanvasPanel = forwardRef<CanvasPanelHandle, CanvasPanelProps>(funct
       onAssetGenerated: props.onAssetGenerated,
     });
 
+  const removeSelection = useCallback(() => {
+    removeMany(selectedRef.current);
+  }, [removeMany]);
+
+  const allNodeIds = useMemo(() => nodes.map((n) => n.id), [nodes]);
+
+  useCanvasKeyboard({
+    contextMenu,
+    setContextMenu,
+    linking,
+    setLinking,
+    drawerNodeId,
+    setDrawerNodeId,
+    selectedRef,
+    setSelectedIds,
+    onGroupSelection: createGroupFromSelection,
+    onDeleteSelection: removeSelection,
+    allNodeIds,
+    // The drawer is a full-screen overlay: while it is open the Del key belongs to whatever
+    // field the user is typing in, not to the canvas behind it.
+    modalOpen:
+      drawerNodeId !== null ||
+      !!confirmTarget ||
+      deliveryOpen ||
+      !!promptEditorNodeId ||
+      !!previewMedia,
+  });
+
   // -- edges ------------------------------------------------------------------- //
   const edges = useMemo(() => {
     const list: { from: CanvasNode; to: CanvasNode }[] = [];
+    const byId = new Map(nodes.map((n) => [n.id, n]));
     for (const v of nodes) {
       if (v.type === "ref") continue;
       const sids = getNodeSourceIds(v);
       for (const sid of sids) {
-        const src = nodes.find((n) => n.id === sid);
+        const src = byId.get(sid);
         if (src) list.push({ from: src, to: v });
       }
+      // A clip reference is a link too: without this edge the node claims to be connected
+      // while the canvas shows a floating thumbnail nobody can trace back.
+      const clip = v.videoReferenceSourceId ? byId.get(v.videoReferenceSourceId) : undefined;
+      if (clip && !sids.includes(clip.id)) list.push({ from: clip, to: v });
     }
     return list;
   }, [nodes]);
@@ -432,6 +465,7 @@ export const CanvasPanel = forwardRef<CanvasPanelHandle, CanvasPanelProps>(funct
           onAddToGroup={addSelectionToGroup}
           onRemoveFromGroup={removeFromGroup}
           onClearSelection={() => setSelectedIds([])}
+          onDeleteSelection={removeSelection}
         />
 
         <DeliveryButton onClick={() => setDeliveryOpen(true)} />
@@ -451,7 +485,7 @@ export const CanvasPanel = forwardRef<CanvasPanelHandle, CanvasPanelProps>(funct
           className="absolute left-0 top-0 origin-top-left"
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}
         >
-          <EdgesLayer edges={edges} focusLink={focusLink} />
+          <EdgesLayer edges={edges} focusLink={focusLink} linking={linking} nodeById={nodeById} />
 
           {/* Rubber-band selection rectangle */}
           {marquee && (marquee.w > 2 || marquee.h > 2) && <MarqueeRect marquee={marquee} />}
@@ -505,7 +539,7 @@ export const CanvasPanel = forwardRef<CanvasPanelHandle, CanvasPanelProps>(funct
                 if (n.type === "last_frame") void runNodeNow(n.id, false);
                 else setConfirmTarget({ mode: "node", nodeId: n.id });
               }}
-              onDot={(side) => handleDotClick(n, side)}
+              onDot={(side, e) => beginLinkDrag(n, side, e)}
               onUpload={(file) => void uploadRef(n.id, file)}
               onOpenDrawer={openDrawer}
               onOpenPromptEditor={(id) => setPromptEditorNodeId(id)}
@@ -561,6 +595,55 @@ export const CanvasPanel = forwardRef<CanvasPanelHandle, CanvasPanelProps>(funct
         onClose={() => setPromptEditorNodeId(null)}
         placeholder="Mô tả ảnh / chuyển động cần tạo…"
         maxChars={limits.max_prompt_chars}
+        headerActions={
+          promptEditorNode && (
+            <>
+              <button
+                type="button"
+                disabled={!promptEditorNode.prompt.trim()}
+                onClick={() =>
+                  setPromptLibState({
+                    open: true,
+                    draft: {
+                      prompt: promptEditorNode.prompt,
+                      category: promptEditorNode.type === "video" ? "video" : "image",
+                      title: promptEditorNode.label || "",
+                      imageUrl:
+                        promptEditorNode.type !== "video"
+                          ? (promptEditorNode.fileUrl ?? promptEditorNode.frameUrl ?? null)
+                          : null,
+                    },
+                  })
+                }
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-ctl border border-acc/40 bg-acc/10 text-[11px] font-semibold text-acc hover:bg-acc/20 disabled:opacity-40 cursor-pointer transition-colors"
+                title="Lưu prompt hiện tại vào Kho Prompt"
+              >
+                <FloppyDisk size={12} weight="bold" />
+                <span>Lưu vào kho</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPromptLibState({ open: true, draft: null })}
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-ctl border border-line2 bg-panel text-[11px] font-semibold text-dim hover:text-fg cursor-pointer transition-colors"
+                title="Chọn prompt từ Kho Prompt"
+              >
+                <BookmarkSimple size={12} weight="bold" />
+                <span>Kho Prompt</span>
+              </button>
+            </>
+          )
+        }
+      />
+
+      <PromptLibraryModal
+        open={promptLibState.open}
+        initialDraft={promptLibState.draft}
+        onClose={() => setPromptLibState({ open: false, draft: null })}
+        onSelectPrompt={
+          promptEditorNode
+            ? (selected) => patchNode(promptEditorNode.id, { prompt: selected })
+            : undefined
+        }
       />
 
       {confirmTarget && (
@@ -588,7 +671,7 @@ export const CanvasPanel = forwardRef<CanvasPanelHandle, CanvasPanelProps>(funct
       <MediaPreviewModal
         item={previewMedia}
         onClose={() => setPreviewMedia(null)}
-        onInsertToCanvas={(it) => addReferenceNode(it.url, it.name)}
+        onInsertToCanvas={(it) => addReferenceNode(it.url, it.name, it.category)}
       />
       <DeliveryModal
         open={deliveryOpen}

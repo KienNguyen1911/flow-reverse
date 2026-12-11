@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRe
 import { api } from "../../api";
 import { isTerminal, waitForJob } from "../../jobWatcher";
 import { ACTIVE } from "./constants";
-import { getNodeSourceIds, isVideoContinuation, resolveSource, type SourceResult } from "./graph";
+import { getNodeSourceIds, isVideoContinuation, resolveSource, resolveVideoReference, type SourceResult } from "./graph";
 import { buildPromptRequest, jobPatch } from "./jobs";
 import { buildRunUnits, unitMembers } from "./runPlan";
 import type { CanvasGroup, CanvasNode, ConfirmTarget, Graph, ShowToast } from "./types";
@@ -116,7 +116,13 @@ export function useNodeRunner(params: {
       try {
         if (n.type === "ref") return { ok: !!n.fileUrl, fileUrl: n.fileUrl };
 
-        const srcRes: SourceResult = resolveSource(nodesRef.current, n, dry);
+        // A connected clip wins over the handwritten title (see `resolveVideoReference`).
+        const clipRef = n.type === "video" ? resolveVideoReference(nodesRef.current, n) : null;
+        const srcRes: SourceResult = clipRef
+          ? // A clip replaces every other input (Flow fires one submit RPC and a video chip
+            // wins), so a stale image/frame source must not be able to block the run.
+            { ok: true, url: null, urls: [] }
+          : resolveSource(nodesRef.current, n, dry);
         if (!srcRes.ok) {
           patchNode(nodeId, { status: "failed", reason: srcRes.reason });
           showToast(`Lỗi node: ${srcRes.reason}`, "err", nodeId);
@@ -146,8 +152,10 @@ export function useNodeRunner(params: {
           });
         } else if (n.type === "video") {
           const subMode = n.videoSubMode ?? "frames";
-          const needsFrame = subMode === "frames";
-          const isIngredients = subMode === "ingredients";
+          // A clip decides the whole submit (`jIps6` / `abra_edit`): it forces "Thành phần",
+          // drops the frame slots and makes image ingredients irrelevant.
+          const isIngredients = !clipRef && subMode === "ingredients";
+          const needsFrame = !clipRef && subMode === "frames";
           const framePath = needsFrame ? srcRes.url : undefined;
           // Resolve the "Kết thúc" slot to a media URL the backend can read.
           const lastFrameRes =
@@ -162,17 +170,28 @@ export function useNodeRunner(params: {
             lastFrameRes && lastFrameRes.ok ? (lastFrameRes.url ?? undefined) : undefined;
           const autoImage = needsFrame && !framePath;
           const refPaths = isIngredients && srcRes.urls && srcRes.urls.length > 0 ? srcRes.urls : undefined;
+          const clipUrl = clipRef?.source === "node" ? clipRef.node.fileUrl : null;
+          if (clipRef?.source === "node" && !clipUrl) {
+            const reason = `Node clip tham chiếu "${clipRef.node.fileName ?? clipRef.node.id}" chưa có file — kéo lại video vào node đó.`;
+            patchNode(nodeId, { status: "failed", reason });
+            showToast(reason, "err", nodeId);
+            return { ok: false };
+          }
           promise = api.nodeVideo({
             prompt: n.prompt.trim(),
             aspect_ratio: n.videoRatio,
-            sub_mode: subMode,
+            sub_mode: clipRef || isIngredients ? "ingredients" : "frames",
             model: n.videoModel ?? undefined,
             count: n.videoCount ?? 1,
             agent_mode: !!n.agentMode,
             frame_path: framePath,
             last_frame_path: lastFramePath,
-            video_reference_title:
-              isIngredients && n.videoReferenceTitle ? n.videoReferenceTitle : undefined,
+            video_reference_title: clipRef?.source === "title" ? clipRef.title : undefined,
+            // A local clip has to be uploaded into the project first; the backend does that
+            // through the same picker the last-frame slot uses.
+            video_reference_path: clipUrl ?? undefined,
+            video_reference_name:
+              clipRef?.source === "node" ? clipRef.node.fileName ?? undefined : undefined,
             reference_image_path: isIngredients ? (refPaths?.[0] ?? undefined) : undefined,
             reference_image_paths: isIngredients ? refPaths : undefined,
             auto_image: autoImage,

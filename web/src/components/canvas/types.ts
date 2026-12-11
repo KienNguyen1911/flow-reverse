@@ -73,6 +73,11 @@ export interface LinkingState {
   id: string;
   kind: NodeType;
   side: "in" | "out";
+  /** Toạ độ con trỏ hiện tại trong hệ quy chiếu canvas khi đang kéo dây. */
+  x: number;
+  y: number;
+  /** ID của node đích đang được hover dưới con trỏ (nếu có, khác `id`). */
+  targetId: string | null;
 }
 
 export interface FocusLink {
@@ -136,7 +141,7 @@ export interface CanvasStats {
 
 export interface CanvasPanelHandle {
   addNode: (type: NodeType) => void;
-  addReferenceNode: (url: string, fileName?: string) => void;
+  addReferenceNode: (url: string, fileName?: string, mediaKind?: "image" | "video") => void;
   loadTemplate: (name: string) => void;
   saveCurrentTemplate: (name: string) => void;
   deleteCustomTemplate: (id: string) => void;

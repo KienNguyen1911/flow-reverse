@@ -8,6 +8,44 @@
 
 ---
 
+## Quan sát UI 2026-12-10 (profile `kiennd-study`, chỉ thao tác UI thường)
+
+### Observed (Quan sát trực tiếp trên UI)
+
+- **Thông báo ra mắt trên Flow (modal `Introducing Nano Banana 3!`):**
+  > Today we're launching **Nano Banana 3** in Flow, bringing improved image generation together with interactive editing and specialized Flow Tools.
+  > - **Nano Banana 3:** Improved precision, crisp text, up to 14 reference images, Native 2K generation (paid plans), and 8K upscaling (AI Ultra).
+  > - **Interactive Image Editor:** Click or box-select objects on Web or Agent to edit, recolor, move, or remove them (batch up to 5), transform styles, or isolate transparent PNGs.
+  > - **Specialized Flow Tools:** Separate subjects, backgrounds, and text into flexible, easy-to-edit layers or clean vector SVGs.
+  > Nano Banana 3 replaces Nano Banana Pro (AI Ultra keeps access through December 22).
+- **Menu model ảnh** (`Chọn nhóm mô hình`): gồm đúng 3 mục:
+  1. `🍌 Nano Banana 2 Lite` (không có độ phân giải `1K/2K`, không có `Cấp độ tư duy`)
+  2. `🍌 Nano Banana 2.1` (**mặc định**, có `Cấp độ tư duy`, không có `1K/2K`)
+  3. `🍌 Nano Banana 3` (**mới**, thay `Nano Banana Pro` đã biến mất khỏi menu trên tài khoản này)
+- **Độ phân giải (riêng `Nano Banana 3`):** toggle radio `1K` / `2K` (mặc định `2K`).
+- **Cấp độ tư duy** (`Nano Banana 2.1` và `Nano Banana 3`; `Nano Banana 2 Lite` không có): radio `Thấp` / `Trung bình` / `Cao` (mặc định `Cao`, chú thích `"Cực kỳ kỹ lưỡng"`).
+- **Tỷ lệ khung hình:** chuyển từ 5 radio sang **dropdown 14 tỷ lệ** (2 cột):
+  - Cột trái: `8:1` (Biểu ngữ rộng), `4:1` (Toàn cảnh), `21:9` (Điện ảnh), `16:9` (Màn hình rộng), `3:2` (Ảnh), `4:3` (TV), `5:4` (In)
+  - Cột phải: `1:8` (Hình chữ nhật đứng), `1:4` (Biểu ngữ dọc), `9:16` (Tin bài), `2:3` (Áp phích), `3:4` (Chân dung), `4:5` (Bài đăng mạng xã hội), `1:1` (Ảnh đại diện)
+- **Số lượng:** giữ nguyên `x1`, `x2`, `x3`, `x4`.
+- **Nhãn tín dụng hiển thị:** `"Quá trình tạo sẽ tốn 0 tín dụng"` cho cả 3 model ảnh trên tài khoản `kiennd-study` ở thời điểm kiểm tra.
+- **Tạo thử thực tế qua UI (thành công cả 2):**
+  - `Nano Banana 2.1` (16:9, x1): thành công sau `24.59s`, ảnh trả về `1376×768`.
+  - `Nano Banana 3` (16:9, 2K, x1): thành công sau `43.03s`, ảnh preview hiển thị `1600×900`.
+
+### Capture & cập nhật 2026-12-10 (0-credit hook `ogiZ0b` trên `flow_main` qua `chrome-ch01`)
+
+- **Bảng enum 14 tỷ lệ ảnh đã xác thực tại `spec[4]` (`args[1][0][4]`):**
+  `1:1=1`, `9:16=2`, `16:9=3`, `3:4=4`, `4:3=5`, `2:3=6`, `3:2=7`, `4:5=8`, `5:4=9`, `21:9=10`, `1:4=11`, `4:1=12`, `1:8=13`, `8:1=14`.
+- **DOM dropdown mới:** nút trigger `button[aria-label^="Tỷ lệ khung hình:"]` (`span.aspect-ratio-menu-trigger-label`) mở `[role="menuitemradio"]` (14 mục). Đã cập nhật `src/Bridge/flow/composer.py` (`_select_image_aspect`), `src/Workflows/flow_catalog.py`, `configs/image_aspect_enums.json`, `src/Workflows/media_probe.py` và FE Flow Bench.
+- **Ghi nhận thêm khi capture `Nano Banana 3` (4:5, 2K mặc định, Cao):** `spec[5]="BELUGA_THINKING_MED"`, `spec[14]=3`, `spec[17]=2` (chưa diff đầy đủ các mức `1K`/`2K` và `Thấp`/`Trung bình`/`Cao`).
+
+### Inference (Suy luận đối chiếu với repo)
+
+- `src/Workflows/flow_catalog.py` vẫn giữ `Nano Banana Pro` (`GEM_PIX_2`); chưa có model key cho `Nano Banana 3`, chưa có field cho `1K`/`2K`, chưa có field `Cấp độ tư duy`.
+
+---
+
 ## 1. Hành vi UI (Observed)
 
 - Input prompt: `div.ProseMirror` (contenteditable) trong `.prompt-box-container`, placeholder "Bạn muốn tạo những gì?".
@@ -93,7 +131,7 @@ POST /_/AiSandboxAngularFrontend/data/batchexecute?rpcids=ogiZ0b&source-path=%2F
 | Tham số | Nguồn | Ghi chú |
 |---|---|---|
 | `seed` | Client random | response echo lại; cùng seed ⇒ cùng ảnh (Inference) |
-| `aspect_ratio` | Settings chip (`crop_16_9`) | 3 = 16:9, 2 = 9:16 (capture 2026-10-28, chip `crop_9_16`; 1:1/4:3... chưa capture) |
+| `aspect_ratio` | Settings dropdown (`Tỷ lệ khung hình`) | 1=1:1, 2=9:16, 3=16:9, 4=3:4, 5=4:3, 6=2:3, 7=3:2, 8=4:5, 9=5:4, 10=21:9, 11=1:4, 12=4:1, 13=1:8, 14=8:1 (đủ 14 tỷ lệ capture 0-credit) |
 | `model` | Chip model | `BELUGA`; các model khác chưa capture |
 | `prompt` | ProseMirror input | Plain text |
 | `recaptcha_token` | Handshake §2 | **Bắt buộc** (gần như chắc chắn) |

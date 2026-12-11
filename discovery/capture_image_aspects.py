@@ -59,6 +59,13 @@ RATIO_ICONS = {
     "3:4": ["crop_3_4", "3:4"],
     "3:2": ["crop_3_2", "3:2"],
     "2:3": ["crop_2_3", "2:3"],
+    "5:4": ["crop_5_4", "5:4"],
+    "4:5": ["crop_4_5", "4:5"],
+    "21:9": ["21:9"],
+    "4:1": ["4:1"],
+    "1:4": ["1:4"],
+    "8:1": ["8:1"],
+    "1:8": ["1:8"],
 }
 
 SETTINGS_BTN = "button.settings-trigger-button"
@@ -138,9 +145,14 @@ def _capture_ratio(br: FlowBridge, project: str, ratio: str, label: str | None, 
         raise BridgeError("Không thấy nút settings (button.settings-trigger-button) — UI Flow đã đổi?")
     # Image mode first (settings dialog mixes image/video radios).
     _click_radio(page, ["Hình ảnh", "Image", "image"])
-    candidates = [label] if label else []
-    candidates += RATIO_ICONS.get(ratio, []) + [ratio, ratio.replace(":", "x")]
-    if not _click_radio(page, [c for c in candidates if c]):
+    if label:
+        picked = _click_radio(page, [label])
+    else:
+        picked = br._select_image_aspect(page, ratio)
+        if not picked:
+            candidates = RATIO_ICONS.get(ratio, []) + [ratio, ratio.replace(":", "x")]
+            picked = _click_radio(page, [c for c in candidates if c])
+    if not picked:
         labels = _dump_radios(page)
         _close_settings(page)
         raise BridgeError(

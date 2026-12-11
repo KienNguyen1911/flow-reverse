@@ -146,13 +146,13 @@ def _service(tmp_path: Path, *, registry=None, account_id="acc_1"):
 # --------------------------------------------------------------------------- #
 
 
-def test_resolve_image_aspect_verified_and_escape_hatch(tmp_path):
+def test_resolve_image_aspect_verified_and_escape_hatch():
     assert resolve_image_aspect("16:9") == ("16:9", 3)
     assert resolve_image_aspect(" 16x9 ") == ("16:9", 3)
     assert resolve_image_aspect("landscape") == ("16:9", 3)
     assert resolve_image_aspect("3") == ("16:9", 3)
-    # Raw enum is passed through untouched (values captured by hand).
-    assert resolve_image_aspect(aspect=7) == ("aspect_7", 7)
+    assert resolve_image_aspect(aspect=7) == ("3:2", 7)
+    assert resolve_image_aspect(aspect=15) == ("aspect_15", 15)
 
 
 def test_resolve_image_aspect_reads_capture_config(tmp_path):
@@ -163,9 +163,10 @@ def test_resolve_image_aspect_reads_capture_config(tmp_path):
     assert load_image_aspects(cfg)["16:9"] == 3  # built-in stays available
     assert load_image_aspects(cfg)["4:3"] == 5  # captured 2026-11-03
     assert load_image_aspects(cfg)["3:4"] == 4
-    # Without the capture config a ratio with no captured enum must fail loudly, never guess.
+    missing_config = tmp_path / "missing.json"
+    assert resolve_image_aspect("21:9", config_path=missing_config) == ("21:9", 10)
     with pytest.raises(AspectNotVerifiedError) as exc:
-        resolve_image_aspect("21:9", config_path=tmp_path / "missing.json")
+        resolve_image_aspect("5:3", config_path=missing_config)
     assert "capture_image_aspects" in str(exc.value)
 
 
@@ -200,7 +201,8 @@ def test_video_option_validation_per_model():
 
 def test_node_options_exposes_captured_catalog(tmp_path):
     opts = node_options(config_path=tmp_path / "none.json")
-    assert opts["image"]["aspect_ratios"] == ["16:9", "4:3", "1:1", "3:4", "9:16"]
+    assert len(opts["image"]["aspect_ratios"]) == 14
+    assert opts["image"]["aspect_enums"]["21:9"] == 10
     assert opts["image"]["supports_reference_image"] is True
     assert opts["image"]["counts"] == [1, 2, 3, 4]
     assert [m["id"] for m in opts["image"]["models"]] == [
@@ -428,12 +430,80 @@ def test_video_node_ingredients_with_reference_images(tmp_path):
     assert res.status == "ok"
     assert res.sub_mode == "ingredients"
     assert res.frame_source == "provided"
+    assert res.model_key == "macaron_cookie_r2v_8s"
     assert res.reference_image_paths == [str(ref1.resolve()), str(ref2.resolve())]
     assert image.calls == []
     assert len(video.text_calls) == 1
     call = video.text_calls[0]
+    assert call["model_key"] == "macaron_cookie_r2v_8s"
     assert call["reference_paths"] == [ref1.resolve(), ref2.resolve()]
     assert call["prompt_text"] == "character walking in forest"
+
+
+def test_video_node_ingredients_custom_duration_uses_r2v_key(tmp_path):
+    """'Thành phần' with reference images and 7s duration selects macaron_cookie_r2v_7s."""
+    svc, _image, video = _service(tmp_path)
+    ref1 = tmp_path / "ref1.png"
+    ref1.write_bytes(b"ref1")
+    res = svc.generate_video(
+        prompt="slow push in",
+        reference_image_paths=[str(ref1)],
+        sub_mode="ingredients",
+        aspect_ratio="9:16",
+        model="omni_1_2_flash",
+        duration_s=7,
+        remove_watermark=False,
+    )
+    assert res.model_key == "macaron_cookie_r2v_7s"
+    assert video.text_calls[0]["model_key"] == "macaron_cookie_r2v_7s"
+
+
+def test_video_node_clip_reference_uploads_local_file(tmp_path):
+    """A clip on disk goes through the picker: `jIps6` / `abra_edit`, no frame, no refs.
+
+    The canvas only knows an `/api/uploads/...` URL for a dropped clip, but Flow's picker needs
+    a file on this machine. `MediaService` resolves URL → path, and the clip forces
+    ``ingredients`` even when the caller asked for ``frames``.
+    """
+    svc, image, video = _service(tmp_path)
+    clip = tmp_path / "walk.mp4"
+    clip.write_bytes(b"ftyp-mp4")
+    frame = tmp_path / "frame.png"
+    frame.write_bytes(b"frame")
+
+    res = svc.generate_video(
+        prompt="same motion as the reference clip",
+        frame_path=str(frame),
+        sub_mode="frames",
+        video_reference_path=str(clip),
+        video_reference_name="walk.mp4",
+        duration_s=5,
+        remove_watermark=False,
+    )
+
+    assert res.sub_mode == "ingredients"
+    assert res.model_key == "abra_edit"
+    assert res.video_reference_path == str(clip.resolve())
+    assert res.frame_path is None, "a clip replaces the starting frame; Flow fires one submit"
+    assert image.calls == []
+    call = video.text_calls[0]
+    assert call["video_reference_path"] == clip.resolve()
+    assert call["video_reference_name"] == "walk.mp4"
+    assert call["model_key"] == "abra_edit"
+    assert call["reference_paths"] is None
+
+
+def test_video_node_clip_reference_missing_file_fails_before_submit(tmp_path):
+    """A clip node whose file vanished must fail loudly, not render without a reference."""
+    svc, _image, video = _service(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        svc.generate_video(
+            prompt="x",
+            sub_mode="ingredients",
+            video_reference_path=str(tmp_path / "gone.mp4"),
+            remove_watermark=False,
+        )
+    assert video.text_calls == []
 
 
 def test_video_node_omni_360p_and_duration(tmp_path):

@@ -21,6 +21,8 @@ import type {
   DeliveryBuildRequest,
   DeliveryListItem,
   LibraryItem,
+  PromptCategory,
+  SavedPrompt,
   WorkspaceCanvasState,
   WorkspaceProject,
 } from "./types";
@@ -121,6 +123,28 @@ export const api = {
     fd.append("file", file);
     if (projectId) fd.append("project_id", projectId);
     const r = await fetch("/api/upload", { method: "POST", body: fd });
+    return j<{
+      ok: boolean;
+      path: string;
+      filename: string;
+      url: string;
+      size: number;
+      projectId?: string | null;
+    }>(r);
+  },
+
+  /**
+   * Upload reference media of ANY kind (`out/references`).
+   *
+   * `/api/upload` is the bitmap store: it rejects a clip by extension, so a video dragged onto
+   * the canvas used to come back "failed" with `fileUrl` empty and could never be mounted on a
+   * video node. Clips go here instead; images keep using `upload`.
+   */
+  uploadReference: async (file: File, projectId?: string | null) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (projectId) fd.append("project_id", projectId);
+    const r = await fetch("/api/upload_reference", { method: "POST", body: fd });
     return j<{
       ok: boolean;
       path: string;
@@ -295,5 +319,55 @@ export const api = {
         claimed: number;
         project: WorkspaceProject;
       }>,
+    ),
+
+  listPrompts: (params?: { category?: string; q?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.category && params.category !== "all") qs.set("category", params.category);
+    if (params?.q?.trim()) qs.set("q", params.q.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return fetch(`/api/prompts${suffix}`).then(j<{ items: SavedPrompt[] }>);
+  },
+
+  createPrompt: (p: {
+    title: string;
+    prompt: string;
+    category?: PromptCategory;
+    tags?: string[];
+    image_url?: string | null;
+  }) => post("/api/prompts", p).then(j<{ ok: boolean; item: SavedPrompt }>),
+
+  updatePrompt: (
+    id: string,
+    p: {
+      title?: string;
+      prompt?: string;
+      category?: PromptCategory;
+      tags?: string[];
+      image_url?: string | null;
+    },
+  ) =>
+    fetch(`/api/prompts/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(p),
+    }).then(j<{ ok: boolean; item: SavedPrompt }>),
+
+  deletePrompt: (id: string) =>
+    fetch(`/api/prompts/${encodeURIComponent(id)}`, { method: "DELETE" }).then(
+      j<{ ok: boolean; id: string }>,
+    ),
+
+  uploadPromptImage: (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return fetch("/api/prompts/upload-image", { method: "POST", body: fd }).then(
+      j<{ ok: boolean; image_url: string }>,
+    );
+  },
+
+  importPromptImage: (sourceUrl: string) =>
+    post("/api/prompts/import-image", { source_url: sourceUrl }).then(
+      j<{ ok: boolean; image_url: string }>,
     ),
 };

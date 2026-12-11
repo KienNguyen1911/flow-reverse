@@ -10,6 +10,24 @@ from fastapi.testclient import TestClient
 from src.WebUI.app import create_app
 
 
+CAPTURED_IMAGE_ASPECTS = {
+    "8:1": 14,
+    "4:1": 12,
+    "21:9": 10,
+    "16:9": 3,
+    "3:2": 7,
+    "4:3": 5,
+    "5:4": 9,
+    "1:8": 13,
+    "1:4": 11,
+    "9:16": 2,
+    "2:3": 6,
+    "3:4": 4,
+    "4:5": 8,
+    "1:1": 1,
+}
+
+
 @pytest.fixture(scope="module")
 def client(tmp_path_factory) -> TestClient:
     base = tmp_path_factory.mktemp("node_api")
@@ -29,8 +47,8 @@ def test_node_options_matches_captured_flow_composer(client: TestClient):
     body = r.json()
 
     image = body["image"]
-    assert image["aspect_ratios"] == ["16:9", "4:3", "1:1", "3:4", "9:16"]
-    assert image["aspect_enums"] == {"16:9": 3, "9:16": 2, "4:3": 5, "1:1": 1, "3:4": 4}
+    assert image["aspect_ratios"] == list(CAPTURED_IMAGE_ASPECTS)
+    assert image["aspect_enums"] == CAPTURED_IMAGE_ASPECTS
     assert image["counts"] == [1, 2, 3, 4]
     assert [(m["id"], m["model_key"]) for m in image["models"]] == [
         ("nano_banana_pro", "GEM_PIX_2"),
@@ -68,16 +86,16 @@ def test_node_options_matches_captured_flow_composer(client: TestClient):
 
 
 def test_node_image_accepts_every_captured_ratio(client: TestClient):
-    """All five ratios now have a captured enum ⇒ none may be rejected as unverified."""
-    for ratio in ("16:9", "4:3", "1:1", "3:4", "9:16"):
+    for ratio, aspect_enum in CAPTURED_IMAGE_ASPECTS.items():
         r = client.post("/api/node/image", json={"prompt": "x", "aspect_ratio": ratio, "dry_run": True})
         assert r.status_code == 200, f"{ratio}: {r.text}"
+        assert r.json()["aspect"] == aspect_enum
 
 
 def test_node_image_rejects_unknown_ratio(client: TestClient):
-    r = client.post("/api/node/image", json={"prompt": "x", "aspect_ratio": "21:9", "dry_run": True})
+    r = client.post("/api/node/image", json={"prompt": "x", "aspect_ratio": "5:3", "dry_run": True})
     assert r.status_code == 400
-    assert "21:9" in r.json()["detail"]
+    assert "5:3" in r.json()["detail"]
 
 
 def test_node_image_rejects_unknown_model_and_bad_count(client: TestClient):
@@ -407,6 +425,48 @@ def test_node_video_video_reference_takes_the_edit_path(client: TestClient):
     assert body["model_key"] == "abra_edit"
     # Requested `frames` was overridden: a video reference only exists in "Thành phần".
     assert body["sub_mode"] == "ingredients"
+
+
+def test_node_video_video_reference_path_takes_the_edit_path(client: TestClient, tmp_path: Path):
+    """A dropped clip names a local file: same `jIps6` path, uploaded through the picker.
+
+    This is what the canvas sends for a clip node — a title could only ever name a clip the
+    Flow project already holds, so it can never serve a file that lives on this machine.
+    """
+    clip = tmp_path / "walk.mp4"
+    clip.write_bytes(b"ftyp-mp4")
+    r = client.post(
+        "/api/node/video",
+        json={
+            "prompt": "x",
+            "model": "omni_1_2_flash",
+            "duration_s": 5,
+            "resolution": "720p",
+            "auto_image": False,
+            "dry_run": True,
+            "video_reference_path": str(clip),
+            "video_reference_name": "walk.mp4",
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["model_key"] == "abra_edit"
+    assert body["sub_mode"] == "ingredients"
+    assert body["has_video_reference"] is True
+
+
+def test_node_video_video_reference_path_must_exist(client: TestClient, tmp_path: Path):
+    r = client.post(
+        "/api/node/video",
+        json={
+            "prompt": "x",
+            "sub_mode": "ingredients",
+            "dry_run": True,
+            "video_reference_path": str(tmp_path / "gone.mp4"),
+        },
+    )
+    assert r.status_code == 400
+    assert "clip tham chiếu" in r.json()["detail"]
 
 
 def test_node_prompt_limit_is_7200(client: TestClient):

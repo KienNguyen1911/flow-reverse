@@ -51,6 +51,7 @@ from .routes import (
     jobs,
     node,
     pool,
+    prompts,
     workspace,
 )
 from .settings import DEFAULT_WEB_DIST
@@ -103,6 +104,7 @@ def create_app(cdp_url: str = DEFAULT_CDP_URL, out_dir: Optional[Path] = None,
     app.include_router(files.build_router(ctx))
     app.include_router(assets.build_router(ctx))
     app.include_router(agent.build_router())
+    app.include_router(prompts.build_router())
 
     # -- static UI ------------------------------------------------------------ #
     # Must stay last: the "/" mount is a catch-all.

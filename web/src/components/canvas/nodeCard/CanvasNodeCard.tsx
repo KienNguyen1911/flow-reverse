@@ -139,22 +139,28 @@ export function CanvasNodeCard(props: CanvasNodeCardProps) {
           ? "Node Video"
           : "Frame Cuối Video");
 
-  const dotCls = (side: "in" | "out", accent: boolean) =>
-    `absolute ${side === "out" ? "-right-2.5" : "-left-2.5"} top-[12px] size-5 rounded-full border-2 grid place-items-center cursor-pointer transition-all ${
-      linking?.id === n.id && linking.side === side
-        ? "border-acc bg-acc/30 ring-2 ring-acc/60 animate-pulse"
+  const isLinkTarget = linking != null && linking.targetId === n.id;
+
+  const dotCls = (side: "in" | "out", accent: boolean) => {
+    const activeDot =
+      (linking?.id === n.id && linking.side === side) ||
+      (isLinkTarget && linking.side !== side);
+    return `absolute ${side === "out" ? "-right-2.5" : "-left-2.5"} top-[12px] size-5 rounded-full border-2 grid place-items-center cursor-crosshair hover:scale-125 transition-all ${
+      activeDot
+        ? "border-acc bg-acc/30 ring-2 ring-acc/60 animate-pulse scale-110"
         : accent
           ? "border-acc/70 bg-panel hover:bg-acc/20"
           : "border-line2 bg-panel hover:border-acc/70 hover:bg-acc/20"
     }`;
+  };
 
   const dot = (side: "in" | "out", accent: boolean, title: string) => (
     <button
-      onClick={(e) => {
+      type="button"
+      onPointerDown={(e) => {
         e.stopPropagation();
-        props.onDot(side);
+        props.onDot(side, e);
       }}
-      onPointerDown={(e) => e.stopPropagation()}
       className={dotCls(side, accent)}
       title={title}
     >
@@ -177,11 +183,12 @@ export function CanvasNodeCard(props: CanvasNodeCardProps) {
   return (
     <div
       ref={cardRef}
+      data-node-id={n.id}
       className={`canvas-node-card absolute rounded-panel border-2 bg-panel shadow-xl ${st.border} ${
         selected ? "ring-2 ring-acc ring-offset-2 ring-offset-ink" : ""
-      } ${isFocusSource || isFocusTarget ? "canvas-node-focus" : ""} ${
-        openDropdown ? "z-30" : ""
-      }`}
+      } ${isLinkTarget ? "ring-2 ring-acc bg-acc/5" : ""} ${
+        isFocusSource || isFocusTarget ? "canvas-node-focus" : ""
+      } ${openDropdown ? "z-30" : ""}`}
       style={{ left: n.x, top: n.y, width: NODE_W }}
       onPointerDown={(e) => {
         e.stopPropagation();
@@ -368,10 +375,10 @@ export function CanvasNodeCard(props: CanvasNodeCardProps) {
           "out",
           true,
           isVid
-            ? "Chấm ra: nối sang node Frame Cuối"
+            ? "Chấm ra: kéo sang node Frame Cuối để kết nối"
             : isLastFrame
-              ? "Chấm ra: ảnh frame cuối nối sang node Video hoặc node Ảnh"
-              : "Chấm ra: bấm đây rồi bấm chấm vào (trái) của node ảnh/video",
+              ? "Chấm ra: kéo sang node Video hoặc node Ảnh để kết nối"
+              : "Chấm ra: kéo sang node Ảnh hoặc node Video để kết nối",
         )}
 
       {/* IN dot */}
@@ -380,9 +387,9 @@ export function CanvasNodeCard(props: CanvasNodeCardProps) {
           "in",
           currentSids.length > 0,
           isLastFrame
-            ? "Chấm vào: nhận video từ node Video"
+            ? "Chấm vào: nhận video từ node Video (kéo từ chấm ra của node Video)"
             : isImg
-              ? `Chấm vào: nhận ảnh tham chiếu (${currentSids.length} ảnh đã nối) — bấm để nối thêm ảnh`
+              ? `Chấm vào: nhận ảnh tham chiếu (${currentSids.length} ảnh đã nối) — kéo từ node nguồn vào đây`
               : "Chấm vào: nhận ảnh khung từ node Ảnh tham chiếu, node Ảnh hoặc Frame Cuối",
         )}
     </div>

@@ -53,6 +53,8 @@ export function VideoNodeBody({
     sourceBlocked,
     connectedSources,
     availableOptions,
+    clipSource,
+    clipOptions,
   } = sources;
 
   const activeVideoModel = useMemo(() => {
@@ -216,34 +218,31 @@ export function VideoNodeBody({
               <span className="text-[9.5px] text-mut">Chưa có ảnh nào (tùy chọn)</span>
             )}
           </div>
-          {connectedSources.length === 0 && (
-            <p className="text-[10px] text-mut leading-snug">
-              Thành phần: có thể nối ảnh tham chiếu hoặc chỉ dùng prompt.
-            </p>
-          )}
-          {/* Video reference: Flow leaves the Omni family here (`jIps6` / `abra_edit`) and the
-              clip supplies the motion, so it takes precedence over image references. */}
+          {/* Clip reference: Flow leaves the Omni family here (`jIps6` / `abra_edit`) and the
+              clip supplies the motion, so it takes precedence over image references. A local
+              file dropped on the canvas is a `ref` node, so the picker offers nodes — there is
+              no separate upload field to keep in sync with them. */}
           <label className="flex flex-col gap-0.5">
-            <span className="text-[10px] font-semibold text-mut">
-              Clip tham chiếu (tùy chọn)
-            </span>
-            <input
-              type="text"
-              value={n.videoReferenceTitle ?? ""}
+            <span className="text-[10px] font-semibold text-mut">Clip tham chiếu (tùy chọn)</span>
+            <select
+              value={clipSource?.id ?? ""}
               onChange={(e) =>
-                actions.onFieldChange({ videoReferenceTitle: e.target.value || null })
+                actions.onFieldChange({
+                  videoReferenceSourceId: e.target.value || null,
+                  videoReferenceTitle: null,
+                })
               }
-              placeholder="Tên clip có sẵn trong dự án…"
-              title="Gắn clip có sẵn trong dự án làm tham chiếu (RPC jIps6, model abra_edit). Có clip thì ảnh tham chiếu bị bỏ qua."
-              className="h-7 px-2 rounded-ctl border border-line2 bg-panel2 text-[10.5px] text-fg placeholder:text-mut focus:border-acc outline-none"
-            />
+              className="h-7 rounded-ctl border border-line2 bg-panel2 px-1.5 text-[11px] text-fg focus:border-acc outline-none"
+              title="Gắn một node clip làm tham chiếu chuyển động (RPC jIps6, model abra_edit). Có clip thì ảnh tham chiếu bị bỏ qua."
+            >
+              <option value="">Không dùng clip tham chiếu</option>
+              {clipOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {sourceLabel(c)}
+                </option>
+              ))}
+            </select>
           </label>
-          {n.videoReferenceTitle ? (
-            <p className="text-[10px] text-warn leading-snug">
-              Có clip tham chiếu: submit đi <code>jIps6</code> (model <code>abra_edit</code>),
-              thời lượng lấy từ clip — ảnh tham chiếu sẽ bị bỏ qua.
-            </p>
-          ) : null}
           {sourceBlocked && (
             <p className="text-[10px] text-warn leading-snug">
               Node nguồn chưa chạy xong — video sẽ chờ/bỏ qua khi chạy workflow.
@@ -478,6 +477,37 @@ export function VideoNodeBody({
                 }
               }}
             />
+            {/* Clip-reference slot — only in "Thành phần". Connecting a clip node is the
+                normal way in; the pill is also where it can be unset. */}
+            {(n.videoSubMode ?? "frames") === "ingredients" && (
+              <NodeDropdownPill
+                label="Clip"
+                value={clipSource ? (clipSource.fileName ?? "Clip tham chiếu") : "Trống"}
+                title="Clip tham chiếu chuyển động — bấm để chọn hoặc bỏ"
+                id="videoClip"
+                isOpen={dropdown.open === "videoClip"}
+                onToggle={() => dropdown.toggle("videoClip")}
+                onClose={dropdown.close}
+                header="Clip tham chiếu"
+                width="min-w-[200px]"
+                align="right"
+                items={[
+                  { value: "", label: "Không dùng clip tham chiếu", hint: "Dùng ảnh/prompt" },
+                  ...clipOptions.map((c) => ({
+                    value: c.id,
+                    label: sourceLabel(c),
+                    hint: c.fileUrl ? "Đã upload" : "Chưa có file",
+                  })),
+                ]}
+                selectedValue={n.videoReferenceSourceId ?? ""}
+                onSelect={(val) =>
+                  actions.onFieldChange({
+                    videoReferenceSourceId: val ? String(val) : null,
+                    videoReferenceTitle: null,
+                  })
+                }
+              />
+            )}
             {/* "Kết thúc" slot — only in "Khung hình". Adding it switches the submit to
                 `nprQif` and caps the clip at 10s, so the pill stays hidden in ingredients. */}
             {(n.videoSubMode ?? "frames") === "frames" && (
@@ -532,9 +562,6 @@ export function VideoNodeBody({
         maxAllowed={maxDurationS}
         enabled={activeVideoModel?.has_duration ?? true}
         onChange={(seconds) => actions.onFieldChange({ videoDurationS: seconds })}
-        clipLengthOverrides={
-          (n.videoSubMode ?? "frames") === "ingredients" && !!n.videoReferenceTitle
-        }
       />
     </>
   );

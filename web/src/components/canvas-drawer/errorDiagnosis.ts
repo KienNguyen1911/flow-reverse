@@ -93,6 +93,24 @@ export function diagnoseError(
     };
   }
 
+  if (
+    (lower.includes("mzza6b") ||
+      lower.includes("eb1hjf") ||
+      lower.includes("nprqif") ||
+      lower.includes("yhhmef") ||
+      lower.includes("jips6")) &&
+    (lower.includes("invalid_argument") || lower.includes("[3]"))
+  ) {
+    return {
+      code: "VALIDATION_ERROR",
+      title: "Google Flow từ chối tham số yêu cầu video",
+      explanation:
+        "Google Flow phản hồi mã lỗi INVALID_ARGUMENT ([3]) cho yêu cầu tạo video. Nguyên nhân thường gặp: model key không khớp chế độ (ví dụ t2v thay vì r2v khi có ảnh tham chiếu), thời lượng/tỷ lệ không được hỗ trợ, hoặc ảnh tham chiếu không hợp lệ. Yêu cầu chưa được xử lý nên không mất credit.",
+      fixHint:
+        "1. Kiểm tra lại chế độ (Khung hình / Thành phần), model, thời lượng và ảnh đầu vào.\n2. Bấm 'Thử chạy lại ngay' để thử lại.",
+    };
+  }
+
   // Backend trả câu tiếng Việt ("Tham số không hợp lệ: prompt: …") từ
   // validation_exception_handler, nên khớp theo tiếng Anh là trượt và rơi xuống
   // EXECUTION_ERROR — người dùng bị hướng dẫn đi kiểm tra mạng dù lỗi nằm ở chỗ khác.

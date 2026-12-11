@@ -14,11 +14,6 @@ interface Props {
   maxAllowed?: number;
   /** False when the model fixes the duration (Veo) — the control is then a read-out. */
   enabled?: boolean;
-  /**
-   * True when a video reference is attached. `jIps6` / `abra_edit` takes the clip's own
-   * length, so the selected value is not sent; the control stays usable but says so.
-   */
-  clipLengthOverrides?: boolean;
   onChange: (seconds: number) => void;
   label?: string;
 }
@@ -36,7 +31,6 @@ export function DurationSlider({
   value,
   maxAllowed,
   enabled = true,
-  clipLengthOverrides = false,
   onChange,
   label = "Thời lượng",
 }: Props) {
@@ -84,18 +78,6 @@ export function DurationSlider({
         <span>{stops[0] ?? current}s</span>
         <span>{stops[stops.length - 1] ?? current}s</span>
       </div>
-
-      {capped ? (
-        <p className="text-[10px] leading-snug text-warn">
-          Trần {stops[stops.length - 1]}s: Flow hạ max slider khi đã có khung “Kết thúc”.
-        </p>
-      ) : null}
-      {clipLengthOverrides ? (
-        <p className="text-[10px] leading-snug text-mut">
-          Có clip tham chiếu: độ dài thật lấy từ clip (RPC <code>jIps6</code>), giá trị này bị bỏ
-          qua.
-        </p>
-      ) : null}
     </div>
   );
 }

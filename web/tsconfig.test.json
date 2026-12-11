@@ -1,14 +1,21 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "jsx": "react-jsx",
     "strict": true,
     "skipLibCheck": true,
     "outDir": "../.test-dist",
     "rootDir": "src",
     "types": []
   },
-  "files": ["src/jobLifecycle.ts", "src/durationScale.ts"]
+  "files": [
+    "src/jobLifecycle.ts",
+    "src/durationScale.ts",
+    "src/components/canvas/graph.ts",
+    "src/components/canvas/geometry.ts",
+    "src/components/canvas/serialization.ts"
+  ]
 }

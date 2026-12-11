@@ -208,6 +208,9 @@ def test_coordinate_sheet_instruction_embeds_31_skeleton_at_the_end():
     assert "Editorial fashion coordinate sheet" in tail
     assert "ghost-mannequin" in tail
     assert "flat-lay không chữ" in tail
+    assert "KHÔNG có header title" in tail
+    assert "tách biệt hoàn toàn" in tail
+    assert "tỷ lệ dài/rộng thật" in tail
     # Khung đầy đủ 3.5K không được dán lại: một lượt gọi thật đã vượt trần 75s.
     assert len(tail) < 2500
 
@@ -430,3 +433,42 @@ def test_plate_mode_instruction_warns_against_second_image():
     assert "PLATE" in out
     assert "Image 2" in out  # câu cấm nhắc tới nó
     assert "2.5" in out
+
+
+def test_tryon_sheet_garment_lines_preserve_oversized_fit_and_avoid_hardcoded_high_hip():
+    """Sheet garment lines phải phân biệt áo oversized (low hip / upper thigh) thay vì hardcode high hip."""
+    from src.Workflows.prompt_agent import PromptAgent
+    from src.Workflows.prompt_lint import SHEET_LENGTH_ANCHOR_RE
+
+    lines = PromptAgent._sheet_garment_lines(
+        ["out/uploads/123_coordinate_sheet.jpg"],
+        garment_slot="<<garment>>",
+    )
+    joined = "\n".join(lines)
+    assert "The top ends at the high hip." not in joined
+    assert "low hip or upper thigh" in joined
+    assert "oversized" in joined.lower()
+    assert "boxy" in joined.lower()
+    assert SHEET_LENGTH_ANCHOR_RE.search(joined)
+
+
+def test_tryon_instruction_locks_garment_fit_and_volume():
+    """Instruction cho node try-on thường phải dặn rõ khoá phom/volume (oversized, drop-shoulder, hem)."""
+    from src.Workflows.prompt_agent import NodePromptTask
+
+    agent = _agent_with_skills()
+    task = NodePromptTask(
+        node_id="n",
+        node_type="image",
+        upstream_media_urls=["/api/files/model.jpg", "/api/files/garment.jpg"],
+    )
+    skill = agent.skill_mgr.get_skill("try-on-image-prompter")
+    out = agent.format_agent_instruction(
+        task,
+        skill,
+        [Path("out/uploads/model.jpg"), Path("out/uploads/garment.jpg")],
+    )
+    assert "heavily oversized boxy fit" in out
+    assert "deeply dropped shoulder seams" in out
+    assert "KHÔNG bóp phom" in out
+    assert "không bóp phom rộng thành ôm sát" in out

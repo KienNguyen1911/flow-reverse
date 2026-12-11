@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from dataclasses import dataclass
@@ -189,3 +190,35 @@ def describe_reject(grpc_code: Optional[int], detail: str) -> tuple[str, str]:
     if grpc_code == 16:
         return ("UNAUTHENTICATED", "Phiên đăng nhập có vấn đề. Kiểm tra lại tab Flow trong browser.")
     return (f"RPC_ERROR[{grpc_code}]", detail_str[:280] if detail_str else "Lỗi RPC không rõ nguyên nhân.")
+
+
+IMAGE_UPSAMPLE_RPC = "SPrCad"
+RECAPTCHA_ENTERPRISE_SITEKEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV"
+
+
+def build_image_upsample_2k_args(
+    *,
+    media_id: str,
+    project_id: str,
+    recaptcha_token: str,
+) -> list[Any]:
+    """Build inner args for ``SPrCad`` (upsample image to 2K)."""
+    return [
+        media_id.strip().lower(),
+        1,
+        [None, 22, None, None, None, project_id.strip().lower(), None, None, None, None, [recaptcha_token, 1]],
+    ]
+
+
+def extract_upsampled_image_bytes(data: Any) -> Optional[bytes]:
+    """Decode base64 JPEG/PNG bytes from ``SPrCad`` response payload (``data[1]``)."""
+    if not isinstance(data, list) or len(data) < 2 or not isinstance(data[1], str):
+        return None
+    b64 = data[1].strip()
+    if not b64:
+        return None
+    try:
+        raw = base64.b64decode(b64)
+        return raw if len(raw) > 1024 else None
+    except Exception:
+        return None

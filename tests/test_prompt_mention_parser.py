@@ -2,6 +2,7 @@ import pytest
 from src.Bridge.flow.composer import (
     MentionSegment,
     TextSegment,
+    has_mention_tokens,
     parse_prompt_segments,
 )
 
@@ -262,3 +263,12 @@ def test_prompt_gate_rejects_empty_and_middle_gap():
     assert not _gate(_PROMPT, gap)
     # Only the tail: a reversed head/tail test would let this through.
     assert not _gate(_PROMPT, full[-600:])
+
+
+def test_has_mention_tokens_distinguishes_manual_and_slot_prompts():
+    assert has_mention_tokens("Put <<garment>> on <<model>> in <<background>>")
+    assert has_mention_tokens("Keep {{@model}} identity")
+    assert not has_mention_tokens(
+        "tạo lại giúp tôi ảnh căn phòng, điều chỉnh góc camera sao cho phù hợp"
+    )
+    assert not has_mention_tokens("")

@@ -24,7 +24,7 @@ export function LastFrameNodeBody({
             onChange={(e) => onSourceChange(e.target.value)}
             className="h-7 rounded-ctl border border-line2 bg-panel2 px-1.5 text-[11px] text-fg focus:border-acc outline-none"
           >
-            <option value="">Chưa chọn (bấm chấm hoặc chọn)</option>
+            <option value="">Chưa chọn (kéo nối hoặc chọn)</option>
             {sourceOptions.map((i) => (
               <option key={i.id} value={i.id}>
                 {sourceLabel(i)}

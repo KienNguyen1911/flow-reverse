@@ -1,6 +1,7 @@
 import { useState, type RefObject } from "react";
 import { CaretDown, CaretUp, Image as ImageIcon, X } from "@phosphor-icons/react";
 import { OrderBadge } from "../node-badge/NodeBadges";
+import { getNodeSourceIds, isMultiRef, isVideoRef } from "../canvas/graph";
 import type { CanvasDrawerNode } from "./types";
 
 interface Props {
@@ -15,19 +16,12 @@ export function UpstreamSources({ node, allNodes, anchorRef, onUpdateNode }: Pro
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [hoverUpId, setHoverUpId] = useState<string | null>(null);
 
-  const upstreamIds =
-    Array.isArray(node.sourceImageIds) && node.sourceImageIds.length > 0
-      ? node.sourceImageIds
-      : node.sourceImageId
-        ? [node.sourceImageId]
-        : [];
+  const upstreamIds = getNodeSourceIds(node);
   const upstreams = upstreamIds
     .map((id) => allNodes.find((x) => x.id === id))
     .filter(Boolean) as CanvasDrawerNode[];
 
-  const canMultiRef =
-    node.type === "image" ||
-    (node.type === "video" && (node.videoSubMode ?? "frames") === "ingredients");
+  const canMultiRef = isMultiRef(node);
 
   /** Ghi lại danh sách nguồn đã sắp xếp — `sourceImageId` luôn = phần tử đầu. */
   const commitSources = (sids: string[]) => {
@@ -55,8 +49,10 @@ export function UpstreamSources({ node, allNodes, anchorRef, onUpdateNode }: Pro
   };
 
   // Node nguồn có thể nối thêm: không phải chính nó, không nằm trong danh sách đã nối.
+  // A clip is not an image ingredient — it is mounted through the clip-reference field, so it
+  // must not show up in a list that ends up as `reference_image_paths`.
   const addableSources = allNodes
-    .filter((c) => c.id !== node.id && !upstreamIds.includes(c.id))
+    .filter((c) => c.id !== node.id && !upstreamIds.includes(c.id) && !isVideoRef(c))
     .filter((c) => c.type === "ref" || c.type === "image" || c.type === "last_frame")
     .map((c) => ({
       id: c.id,

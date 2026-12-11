@@ -179,6 +179,29 @@ def test_coordinate_sheet_keeps_typography_and_drops_plate_negatives():
         assert banned not in negative, f"negative sheet chứa '{banned}' — sẽ xoá chính sheet"
 
 
+def test_coordinate_sheet_removes_top_header_and_enforces_garment_separation_and_proportions():
+    """Ba nâng cấp Coordinate Sheet:
+    1. Bỏ header title (`<SHEET TITLE>`) và số hiệu (`NO. <NUMBER>`) ở đầu trang để tăng không gian cho item.
+    2. Tách biệt rõ quần với áo (khoảng trắng rõ rệt, không để áo đè/che khuất cạp quần).
+    3. Follow đúng tỷ lệ thật của garment (length-to-width ratio, hem flare, volume).
+    """
+    text = (SKILLS / "lookbook-item-cutout-prompter.md").read_text(encoding="utf-8")
+    block = next(
+        b for b in re.findall(r"```text\n(.*?)\n```", text, re.DOTALL)
+        if b.strip().startswith("Editorial fashion coordinate sheet")
+    )
+    lower = block.lower()
+    # 1. Không còn placeholder tiêu đề lớn góc trên trái/phải
+    assert "<sheet title>" not in lower
+    assert "no. <number>" not in lower
+    assert "no top header title" in lower
+    # 2. Tách biệt rõ áo và quần, không đè lên nhau
+    assert "strictly separated" in lower or "completely separated" in lower
+    assert "waistband" in lower and "unobstructed" in lower
+    # 3. Bảo toàn tỷ lệ thật của garment
+    assert "true physical proportions" in lower or "length-to-width" in lower
+
+
 def _prompt_templates(name: str) -> list[str]:
     """Khối ```text trong skill là prompt mẫu — thứ thực sự được gửi lên Flow."""
     text = (SKILLS / name).read_text(encoding="utf-8")
@@ -539,6 +562,39 @@ def test_height_block_documents_forbidden_substitutions():
     ):
         assert banned in text.lower(), banned
         assert safe in text.lower(), safe
+
+
+def test_tryon_template_preserves_oversized_garment_fit():
+    """Template V3 & Mode A/B không được ép phom áo oversized thành ôm sát theo thân Model."""
+    from src.Workflows.prompt_lint import lint_image_prompt
+
+    text = (SKILLS / "try-on-image-prompter.md").read_text(encoding="utf-8")
+    tpl = _tryon_template()
+    tpl_lower = tpl.lower()
+
+    # Khoá phom/volume/độ rũ đồ từ <<garment>>
+    assert "oversized" in tpl_lower
+    assert "never tailor, taper at the waist or shrink" in tpl_lower
+    assert "no shrinking or tailoring oversized garments into a slim fit" in tpl_lower
+    assert "no waist cinching on boxy tops" in tpl_lower
+
+    # Không còn mệnh lệnh ép silhouette ngoài ôm sát thân <<model>>
+    assert "never widen torso or hips to <<garment>>" not in text.lower()
+    assert "no widening of the shoulders" not in text.lower()
+    for block in _tryon_blocks():
+        assert "visible waist-to-hip transition" not in block.lower()
+
+    lint_res = lint_image_prompt(tpl)
+    assert lint_res.ok, [w.to_dict() for w in lint_res.warnings]
+    assert not lint_res.warnings, [w.to_dict() for w in lint_res.warnings]
+
+
+def test_tryon_skill_does_not_hardcode_high_hip_for_all_tops():
+    """§2.1.1 không được hardcode 'The sweatshirt ends at the high hip.' cho mọi áo."""
+    text = (SKILLS / "try-on-image-prompter.md").read_text(encoding="utf-8")
+    assert "The sweatshirt ends at the high hip." not in text
+    assert "low hip or upper thigh" in text
+    assert "high hip" in text
 
 
 # --------------------------------------------------------------------------- #

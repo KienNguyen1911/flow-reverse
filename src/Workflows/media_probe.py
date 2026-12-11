@@ -52,17 +52,24 @@ class MediaInfo:
 
     @property
     def aspect_ratio(self) -> Optional[str]:
-        """Trả '9:16' / '16:9' / '1:1' nếu khớp tỷ lệ quen thuộc, ngược lại None."""
+        """Trả label tỷ lệ ('9:16', '21:9', ...) nếu khớp tỷ lệ quen thuộc, ngược lại None."""
         if not self.width or not self.height:
             return None
         known = {
-            (9, 16): "9:16",
+            (8, 1): "8:1",
+            (4, 1): "4:1",
+            (21, 9): "21:9",
             (16, 9): "16:9",
-            (1, 1): "1:1",
-            (3, 4): "3:4",
-            (4, 3): "4:3",
-            (2, 3): "2:3",
             (3, 2): "3:2",
+            (4, 3): "4:3",
+            (5, 4): "5:4",
+            (1, 8): "1:8",
+            (1, 4): "1:4",
+            (9, 16): "9:16",
+            (2, 3): "2:3",
+            (3, 4): "3:4",
+            (4, 5): "4:5",
+            (1, 1): "1:1",
         }
         f = Fraction(self.width, self.height)
         return known.get((f.numerator, f.denominator))

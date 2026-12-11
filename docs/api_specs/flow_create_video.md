@@ -41,6 +41,31 @@ Hai giới hạn duration đã đo trực tiếp từ `flow-duration-slider`:
 
 ---
 
+## Quan sát UI 2026-12-10 (profile `kiennd-study`, chỉ thao tác UI thường)
+
+- **Menu model video:** giữ nguyên đúng 2 model: `Omni 1.2 Flash` (mặc định) và `Veo 3.1 - Lite`.
+- **Sub-mode & slot khung hình:** giữ nguyên 2 chế độ `Khung hình` (`Bắt đầu` + nút hoán đổi `swap_horiz` + `Kết thúc`) và `Thành phần` (nút `+` mở trình chọn gồm các tab `Tất cả`, `Kiểu`, `Hình ảnh`, `Video`, `Giọng nói`, `Nhân vật`, `Hình đại diện`, `Tệp tải lên`, `Tải nội dung nghe nhìn lên`). Tab `Video` liệt kê sẵn các video đã tạo trong dự án để gắn làm tham chiếu video.
+- **Tỷ lệ khung hình:** `16:9`, `9:16`.
+- **Độ phân giải & slider thời lượng:**
+  - `Omni 1.2 Flash`: có radio `360p` / `720p` (mặc định `720p`); slider `Độ dài` (`input.mdc-slider__input`) có `min="0"`, `max="12"` (`3..15 giây`), và tự hạ xuống `min="0"`, `max="7"` (`3..10 giây`) ngay khi điền đủ 2 khung `Bắt đầu` + `Kết thúc`.
+  - `Veo 3.1 - Lite`: ẩn hoàn toàn nhóm độ phân giải và slider thời lượng (giữ `720p` / `8 giây` cố định trên nút trigger).
+- **Nhãn tín dụng hiển thị (x1):**
+  - `Omni 1.2 Flash` · `720p` · `8 giây`: `24 tín dụng` (cả ở `Khung hình` 1/2 frame lẫn `Thành phần` có ảnh tham chiếu).
+  - `Omni 1.2 Flash` · `360p` · `8 giây`: `8 tín dụng`.
+  - `Veo 3.1 - Lite`: `10 tín dụng`.
+- **Tạo thử thực tế qua UI (thành công cả 4 kịch bản):**
+  - Text→Video (`Thành phần`, không đính kèm, `Omni 1.2 Flash`, `720p`, `8s`, `16:9`): thành công, hiển thị card thumbnail kèm icon `play_circle`.
+  - Image→Video (`Khung hình`, chỉ `Bắt đầu`): thành công.
+  - First + Last frame (`Khung hình`, đủ `Bắt đầu` + `Kết thúc`): xác nhận slider thu về `0..7` (`3..10s`), tạo video thành công.
+  - Thành phần có ảnh tham chiếu (`Thành phần` + chip ảnh): slider giữ `0..12` (`3..15s`), tạo video thành công.
+  - Lưu ý DOM: card video hoàn tất hiển thị `<img>` thumbnail + nút play thay vì gắn thẻ `<video>` sẵn trước khi bấm phát; trong lúc render hiển thị phần trăm tiến độ (vd. `2%`..`33%`).
+- **Chế độ Tác nhân (`Tác nhân Flow`):** bật lên vẫn thu gọn `button.settings-trigger-button` về kích thước `0×0`, hiện nút `Cài đặt tác nhân` (`settings_2`) và `Sử dụng bảng điều khiển bên`.
+- **Menu trên mỗi card video hoàn tất (`more_vert`):** `Yêu thích`, `Sử dụng lại câu lệnh`, `Thêm vào cảnh`, `Thêm vào câu lệnh`, `Tải xuống`, `Sao chép`, `Đổi tên`, `Chia sẻ`, `Xuất bản lên YouTube`, `Đặt ảnh bìa dự án`, `Gắn cờ cho kết quả`, `Chuyển vào thùng rác`.
+
+> **Kết luận:** Không có thay đổi UI video so với đặc tả 2026-11-09.
+
+---
+
 ## 1. Kiến trúc Tổng quan: So sánh Tạo Ảnh (`ogiZ0b`) vs Tạo Video
 
 Khác với tạo ảnh (`ogiZ0b` giữ kết nối HTTP long-poll ~18–24s rồi trả thẳng ảnh trong 1 response), tạo video trên Google Flow mất ~45–120s render nên được thiết kế theo **kiến trúc bất đồng bộ 4 RPC** trên cùng endpoint `/_/AiSandboxAngularFrontend/data/batchexecute`:

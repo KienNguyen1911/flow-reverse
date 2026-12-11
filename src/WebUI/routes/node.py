@@ -36,7 +36,7 @@ class NodeImageBody(BaseModel):
     """One canvas image node: prompt + ratio + optional attached reference image(s)."""
 
     prompt: str = Field(min_length=1, max_length=MAX_PROMPT_CHARS)
-    aspect_ratio: Optional[str] = None      # one of the 5 captured ratios (see /api/node/options)
+    aspect_ratio: Optional[str] = None      # one of the 14 captured ratios (see /api/node/options)
     aspect: Optional[int] = None            # raw enum escape hatch (wins over aspect_ratio)
     seed: Optional[int] = None
     #: Composer model id or label (`nano_banana_pro` / `Nano Banana Pro`).
@@ -88,6 +88,11 @@ class NodeVideoBody(BaseModel):
     #: Title (substring) of a project clip to mount as a "Thành phần" video reference. Set it
     #: to take the `jIps6` path (model key `abra_edit`, duration not in the key).
     video_reference_title: Optional[str] = None
+    #: Local clip (path or `/api/...` URL) to upload into the Flow project and mount as that
+    #: reference. This is what a video dropped from the file explorer sends; a title can only
+    #: name a clip the project already has, so it cannot serve a file that lives on this machine.
+    video_reference_path: Optional[str] = None
+    video_reference_name: Optional[str] = None
     reference_image_path: Optional[str] = None
     reference_image_paths: Optional[list[str]] = None
     image_prompt: Optional[str] = None      # used only when auto_image generates the frame
@@ -181,7 +186,10 @@ def build_router(ctx: AppContext) -> APIRouter:
         sub_mode = str(body.sub_mode or "frames").strip().lower()
         # A video reference only exists in "Thành phần", and it changes the whole submit
         # (jIps6 / abra_edit) — so it decides the sub-mode rather than being ignored.
-        if body.video_reference_title is not None:
+        # Both spellings mean "this node has a clip reference": a title names a clip already
+        # in the project, a path names a local file to upload first.
+        wants_video_reference = bool(body.video_reference_title or body.video_reference_path)
+        if wants_video_reference:
             sub_mode = "ingredients"
         # A last frame only exists in "Khung hình"; it also narrows the duration window, so it
         # must be known BEFORE the duration is validated (3..10s instead of 3..15s).
@@ -201,7 +209,7 @@ def build_router(ctx: AppContext) -> APIRouter:
             model_key = (
                 # A video reference leaves the Omni family: `abra_edit`, duration in the clip.
                 VIDEO_EDIT_MODEL_KEY
-                if body.video_reference_title is not None
+                if wants_video_reference
                 else video_model_key(
                     model_info, sub_mode=sub_mode, duration_s=duration,
                     resolution=capture_resolution(model_info, resolution), aspect_ratio=ratio,
@@ -240,6 +248,12 @@ def build_router(ctx: AppContext) -> APIRouter:
                 status_code=400,
                 detail=f"Không tìm thấy ảnh khung 'Kết thúc': {body.last_frame_path}",
             )
+        if wants_video_reference and body.video_reference_path:
+            if not resolve_input_path(body.video_reference_path).is_file():
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Không tìm thấy file clip tham chiếu: {body.video_reference_path}",
+                )
         if not body.dry_run:
             if not body.confirm:
                 raise HTTPException(status_code=400,
@@ -252,6 +266,8 @@ def build_router(ctx: AppContext) -> APIRouter:
             "frame_path": body.frame_path,
             "last_frame_path": body.last_frame_path if has_last_frame else None,
             "video_reference_title": body.video_reference_title,
+            "video_reference_path": body.video_reference_path,
+            "video_reference_name": body.video_reference_name,
             "reference_image_path": all_refs[0] if all_refs else None,
             "reference_image_paths": all_refs if all_refs else None,
             "image_prompt": body.image_prompt,
@@ -281,6 +297,7 @@ def build_router(ctx: AppContext) -> APIRouter:
             "model": model_info.id, "model_label": model_info.label,
             "model_key": model_key, "sub_mode": sub_mode, "count": count,
             "frame_source": frame_source, "has_last_frame": has_last_frame,
+            "has_video_reference": wants_video_reference,
         }
 
     @router.post("/api/node/last_frame")

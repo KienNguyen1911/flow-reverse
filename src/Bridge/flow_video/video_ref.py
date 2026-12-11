@@ -10,21 +10,27 @@ handler only accepts images), so the only path is the composer's ingredient pick
 
 1. press the "Thêm thành phần vào ô nhập câu lệnh" button in the composer toolbar,
 2. switch to the picker's ``videocam Video`` tab,
-3. pick a clip from the project (or upload one through "Tải nội dung nghe nhìn lên",
-   which opens a native file chooser),
+3. pick a clip from the project — or upload one through "Tải nội dung nghe nhìn lên",
+   which opens a native file chooser,
 4. press "Thêm vào câu lệnh".
 
 The mounted chip is ``flow-video-ingredient-chip``; an image reference mounts
 ``flow-image-ingredient-chip`` instead, so the two are distinguishable in the DOM and the
 caller can tell which RPC the app will fire.
+
+Step 3's two halves are the two things a caller can name: a **title** for a clip the project
+already holds, or a **path** for a file on this machine (which is what dragging a video out
+of the file explorer produces). Both end in the same picker row click.
 """
 
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import Any, Optional
 
 from ..flow_bridge import FlowBridge
+from .picker import add_to_prompt, close_picker, upload_file_into_picker
 
 #: Toolbar button that opens the ingredient picker (Vietnamese UI).
 _ADD_INGREDIENT_LABEL = "Thêm thành phần vào ô nhập câu lệnh"
@@ -87,18 +93,6 @@ _PICK_VIDEO_ROW_JS = r"""
 }
 """
 
-_ADD_TO_PROMPT_JS = r"""
-() => {
-  const n = s => (s || '').replace(/\s+/g, ' ').trim();
-  const btn = [...document.querySelectorAll('button')]
-    .find(b => n(b.innerText) === 'Thêm vào câu lệnh' && (b.offsetWidth || b.offsetHeight));
-  if (!btn) return null;
-  const r = btn.getBoundingClientRect();
-  return {x: r.x + r.width / 2, y: r.y + r.height / 2};
-}
-"""
-
-
 class VideoReferenceMixin:
     """Attach a project video as a "Thành phần" reference chip."""
 
@@ -117,11 +111,21 @@ class VideoReferenceMixin:
         bridge: FlowBridge,
         *,
         title_match: Optional[str] = None,
+        clip_path: Optional[Path | str] = None,
+        clip_name: Optional[str] = None,
         timeout_s: float = 40.0,
     ) -> bool:
         """Mount a clip from the project's video list as an ingredient chip.
 
-        ``title_match`` picks a row by substring; the first clip is taken when omitted.
+        Two ways to name the clip, and they are not interchangeable:
+
+        * ``clip_path`` — a file on this machine. It is uploaded through the picker's
+          "Tải nội dung nghe nhìn lên" button first, which is the only way a dropped video can
+          reach a project Flow has never seen. ``clip_name`` overrides the file name used to
+          find the row afterwards (Flow keeps the name it was given).
+        * ``title_match`` — picks an existing row by substring; the first clip is taken when
+          omitted.
+
         Returns True when ``flow-video-ingredient-chip`` is present afterwards, which is
         the observable signal that the app will submit ``jIps6``.
         """
@@ -143,20 +147,54 @@ class VideoReferenceMixin:
         page.wait_for_timeout(2000)
 
         if not page.evaluate(_SELECT_VIDEO_TAB_JS):
-            page.keyboard.press("Escape")
+            close_picker(page)
             self._log("warn", "Picker không có tab 'Video' — không gắn được tham chiếu video.")
             return False
         page.wait_for_timeout(2000)
 
-        deadline = time.time() + timeout_s
-        row = None
-        while time.time() < deadline:
-            row = page.evaluate(_PICK_VIDEO_ROW_JS, title_match or "")
+        row: Optional[dict] = None
+        if clip_path is not None:
+            path = Path(clip_path)
+            if not path.is_file():
+                close_picker(page)
+                self._log("warn", f"Không thấy file clip tham chiếu: {path}")
+                return False
+            target_name = clip_name or path.name
+            row = page.evaluate(_PICK_VIDEO_ROW_JS, target_name)
             if row:
-                break
-            page.wait_for_timeout(700)
+                self._log(
+                    "info",
+                    f"Đã có clip {target_name!r} trong dự án — chọn luôn, không upload lại.",
+                )
+                page.mouse.click(row["x"], row["y"])
+                page.wait_for_timeout(2000)
+            else:
+                self._log("step", f"Tải clip tham chiếu {path.name} lên dự án…")
+                # Uploading also clicks the row it produced, matched by that file's name — the
+                # video tab also lists older clips, so "the first row" would be the wrong clip.
+                if not upload_file_into_picker(
+                    page,
+                    path,
+                    name=target_name,
+                    timeout_s=timeout_s,
+                    log=lambda m: self._log("warn", m),
+                ):
+                    close_picker(page)
+                    return False
+                row = {"text": target_name}
+        else:
+            deadline = time.time() + timeout_s
+            while time.time() < deadline:
+                row = page.evaluate(_PICK_VIDEO_ROW_JS, title_match or "")
+                if row:
+                    break
+                page.wait_for_timeout(700)
+            if row:
+                page.mouse.click(row["x"], row["y"])
+                page.wait_for_timeout(2000)
+
         if not row:
-            page.keyboard.press("Escape")
+            close_picker(page)
             self._log(
                 "warn",
                 "Tab 'Video' không có clip nào"
@@ -164,15 +202,9 @@ class VideoReferenceMixin:
             )
             return False
 
-        page.mouse.click(row["x"], row["y"])
-        page.wait_for_timeout(2000)
-
-        add = page.evaluate(_ADD_TO_PROMPT_JS)
-        if add:
-            page.mouse.click(add["x"], add["y"])
-            page.wait_for_timeout(2500)
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(600)
+        if add_to_prompt(page):
+            page.wait_for_timeout(500)
+        close_picker(page)
 
         mounted = self.has_video_reference(bridge)
         if mounted:

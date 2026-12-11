@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CaretDown, FloppyDisk, FolderSimple, Gear, Play, Plus, Sparkle, Trash, X } from "@phosphor-icons/react";
+import { BookmarkSimple, CaretDown, FloppyDisk, FolderSimple, Gear, Play, Plus, SlidersHorizontal, Sparkle, Trash, X } from "@phosphor-icons/react";
 import { Chip, Spinner } from "./ui";
 import type { CanvasStats } from "./canvas/types";
 
@@ -21,6 +21,8 @@ export function TopBar({
   projectCount,
   projectSaveState = "idle",
   onOpenProjectManager,
+  onOpenPromptBuilder,
+  onOpenPromptLibrary,
 }: {
   onLoadTemplate: (name: string) => void;
   onSaveTemplate?: (name: string) => void;
@@ -36,6 +38,8 @@ export function TopBar({
   projectCount?: number;
   projectSaveState?: "idle" | "saving" | "saved" | "error";
   onOpenProjectManager?: () => void;
+  onOpenPromptBuilder?: () => void;
+  onOpenPromptLibrary?: () => void;
 }) {
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
@@ -321,6 +325,30 @@ export function TopBar({
             {wfBusy ? <Spinner size={12} /> : <Play size={12} weight="fill" />}
             <span>{scopeLabel}</span>
           </button>
+
+          {onOpenPromptBuilder && (
+            <button
+              type="button"
+              onClick={onOpenPromptBuilder}
+              className="inline-flex items-center gap-1.5 px-3 h-8 rounded-ctl border border-acc/40 bg-acc/10 text-[12px] font-semibold text-acc2 hover:bg-acc/20 transition-colors cursor-pointer"
+              title="Mở Prompt Builder (Xây dựng prompt Ảnh & Video theo từng thành phần)"
+            >
+              <SlidersHorizontal size={15} weight="bold" />
+              <span>Prompt Builder</span>
+            </button>
+          )}
+
+          {onOpenPromptLibrary && (
+            <button
+              type="button"
+              onClick={onOpenPromptLibrary}
+              className="inline-flex items-center gap-1.5 px-3 h-8 rounded-ctl border border-line2 bg-panel2 text-[12px] font-semibold text-dim hover:text-fg hover:border-mut/60 transition-colors cursor-pointer"
+              title="Mở Kho lưu trữ Prompt (Lưu, tìm kiếm và dùng lại các prompt mẫu)"
+            >
+              <BookmarkSimple size={15} weight="bold" />
+              <span>Kho Prompt</span>
+            </button>
+          )}
 
           <button
             type="button"

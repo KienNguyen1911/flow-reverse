@@ -20,6 +20,9 @@ from ..flow_bridge import (
     parse_batchexecute_text,
 )
 from .constants import (
+    OMNI12_KEY_PREFIX,
+    OMNI12_KIND_R2V,
+    OMNI12_KIND_T2V,
     OMNI12_MAX_DURATION_S_WITH_LAST_FRAME,
     VIDEO_EDIT_RPC,
     VIDEO_LAST_FRAME_SUBMIT_RPC,
@@ -351,6 +354,8 @@ class VideoGenerationMixin:
         offer_duration: bool = True,
         capture_resolution: str = "720p",
         video_reference_title: Optional[str] = None,
+        video_reference_path: Optional[Path | str] = None,
+        video_reference_name: Optional[str] = None,
     ) -> Path:
         """Text/ingredients→video via the composer's "Thành phần" sub-mode.
 
@@ -361,9 +366,16 @@ class VideoGenerationMixin:
         * a **video** reference chip → ``jIps6``, key ``abra_edit``; the duration lives in
           the clip, not in the key, so ``model_key`` is ignored on that path.
 
-        ``video_reference_title`` mounts a clip already in the project (``None`` takes the
-        first one). Supplying it implies the ``jIps6`` path; image references in
-        ``reference_paths`` are ignored in that case because Flow fires one submit RPC.
+        * **title** — ``video_reference_title``, a clip **already in the project** matched by
+          title substring.
+        * **path** — ``video_reference_path``, a file on this machine. It is uploaded through
+          the picker first, which is the only way a clip dragged in from the file explorer can
+          reach a project Flow has never seen. This one wins when both are given, because a
+          file the user picked is a more specific answer than a typed name.
+
+        ``video_reference_title`` / ``video_reference_path`` switch the submit to the
+        video-reference path (``jIps6``, key ``abra_edit``); image references in
+        ``reference_paths`` are ignored then because Flow fires one submit RPC.
         """
         dest_p = Path(dest_path).resolve()
         dest_p.parent.mkdir(parents=True, exist_ok=True)
@@ -433,13 +445,19 @@ class VideoGenerationMixin:
                 # 3. Attach the reference. A video reference and image references are
                 #    mutually exclusive: the app fires exactly one submit RPC, and mounting a
                 #    video chip takes precedence (it is what the caller asked for).
-                if video_reference_title is not None:
-                    if not self.attach_video_reference(br, title_match=video_reference_title):
+                if video_reference_path is not None or video_reference_title is not None:
+                    attached = self.attach_video_reference(
+                        br,
+                        title_match=video_reference_title,
+                        clip_path=video_reference_path,
+                        clip_name=video_reference_name,
+                    )
+                    if not attached:
                         br.reload(settle_s=4.0)
                         raise BridgeError(
                             "Không gắn được clip tham chiếu vào 'Thành phần' — Flow chỉ nhận "
-                            "clip có sẵn trong dự án (tab Video của picker). Hủy submit thay vì "
-                            "tạo video không tham chiếu."
+                            "clip trong dự án (picker tab Video). Hủy submit thay vì tạo video "
+                            "không tham chiếu."
                         )
                 elif actual_ref_paths:
                     self.attach_video_ingredients(br, actual_ref_paths, settle_s=3.0)
@@ -496,13 +514,19 @@ class VideoGenerationMixin:
                         count=count,
                     )
                 else:
+                    effective_model_key = model_key
+                    t2v_prefix = f"{OMNI12_KEY_PREFIX}_{OMNI12_KIND_T2V}_"
+                    r2v_prefix = f"{OMNI12_KEY_PREFIX}_{OMNI12_KIND_R2V}_"
+                    if cap_ref_ids and effective_model_key.startswith(t2v_prefix):
+                        effective_model_key = effective_model_key.replace(t2v_prefix, r2v_prefix, 1)
+                        self._log("warn", f"Đổi model_key sang r2v cho MZZa6b: {model_key} -> {effective_model_key}")
                     our_args = build_text_video_args(
                         project_id=active_pid,
                         prompt=clean_prompt,
                         recaptcha_token=token,
                         aspect_ratio=target_aspect,
                         seed=seed_to_use,
-                        model_key=model_key,
+                        model_key=effective_model_key,
                         reference_image_media_ids=cap_ref_ids or None,
                         u1=u1,
                         u2=u2,

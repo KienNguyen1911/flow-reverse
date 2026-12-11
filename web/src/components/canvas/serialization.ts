@@ -1,7 +1,7 @@
 import type { WorkspaceCanvasState } from "../../types";
 import { STORAGE_KEY } from "./constants";
 import { clamp } from "./geometry";
-import { getNodeSourceIds } from "./graph";
+import { getNodeSourceIds, isMultiRef } from "./graph";
 import type { CanvasGroup, CanvasNode, Graph, NodeStatus, NodeType, View } from "./types";
 
 // Conversion between the live graph and its persisted shapes (localStorage
@@ -61,13 +61,22 @@ export function graphToCanvasState(
 ): WorkspaceCanvasState {
   const edges: WorkspaceCanvasState["edges"] = [];
   const seen = new Set<string>();
+  const push = (source: string, target: string) => {
+    const id = `e_${source}__${target}`;
+    if (seen.has(id)) return;
+    seen.add(id);
+    edges.push({ id, source, target });
+  };
+  const ids = new Set(nodes.map((n) => n.id));
   for (const node of nodes) {
     for (const source of getNodeSourceIds(node)) {
-      if (!source || !nodes.some((n) => n.id === source)) continue;
-      const id = `e_${source}__${node.id}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      edges.push({ id, source, target: node.id });
+      if (!source || !ids.has(source)) continue;
+      push(source, node.id);
+    }
+    // The clip reference is a link too. It lives in its own field but has to appear in the
+    // persisted edge list, or the saved canvas shows a connection the reload forgets.
+    if (node.videoReferenceSourceId && ids.has(node.videoReferenceSourceId)) {
+      push(node.videoReferenceSourceId, node.id);
     }
   }
   return {
@@ -108,6 +117,7 @@ export function canvasStateToGraph(state?: WorkspaceCanvasState | null): {
       label: optionalStr(r.label),
       prompt: str(r.prompt),
       fileName: optionalStr(r.fileName),
+      ...(r.mediaKind === "video" ? { mediaKind: "video" as const } : {}),
       aspectRatio: str(r.aspectRatio, "3:4"),
       seed: typeof r.seed === "number" ? r.seed : null,
       sourceImageId: optionalStr(r.sourceImageId),
@@ -126,6 +136,9 @@ export function canvasStateToGraph(state?: WorkspaceCanvasState | null): {
         : {}),
       ...(typeof r.videoReferenceTitle === "string" && r.videoReferenceTitle
         ? { videoReferenceTitle: r.videoReferenceTitle }
+        : {}),
+      ...(typeof r.videoReferenceSourceId === "string" && r.videoReferenceSourceId
+        ? { videoReferenceSourceId: r.videoReferenceSourceId }
         : {}),
       agentMode: typeof r.agentMode === "boolean" ? r.agentMode : false,
       autoImagePrompt: str(r.autoImagePrompt),
@@ -165,14 +178,25 @@ export function canvasStateToGraph(state?: WorkspaceCanvasState | null): {
   for (const [target, sources] of incoming) {
     const node = byId.get(target);
     if (!node) continue;
-    if (node.type === "image") {
+    // Edges are undifferentiated, so a clip edge has to be recognised by what the source IS: a
+    // clip is never an image ingredient, and putting it in `sourceImageId` would submit an
+    // .mp4 where Flow expects an image chip.
+    const clipSources = sources.filter((sid) => {
+      const src = byId.get(sid);
+      return src?.type === "ref" && src.mediaKind === "video";
+    });
+    const imageSources = sources.filter((sid) => !clipSources.includes(sid));
+    if (node.type === "video" && !node.videoReferenceSourceId && clipSources.length > 0) {
+      node.videoReferenceSourceId = clipSources[0];
+    }
+    if (isMultiRef(node)) {
       const existing = getNodeSourceIds(node);
-      if (existing.length === 0) {
-        node.sourceImageIds = [...sources];
-        node.sourceImageId = sources[0] ?? null;
+      if (existing.length === 0 && imageSources.length > 0) {
+        node.sourceImageIds = [...imageSources];
+        node.sourceImageId = imageSources[0] ?? null;
       }
-    } else if (!node.sourceImageId) {
-      node.sourceImageId = sources[0] ?? null;
+    } else if (!node.sourceImageId && imageSources.length > 0) {
+      node.sourceImageId = imageSources[0] ?? null;
     }
   }
 

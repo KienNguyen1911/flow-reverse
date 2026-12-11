@@ -91,7 +91,9 @@ export function ConfigTab({
 
       {node.type === "image" && <ItemOptions node={node} onUpdateNode={onUpdateNode} />}
 
-      {node.type === "video" && !agentOn && <VideoParams node={node} opts={opts} onUpdateNode={onUpdateNode} />}
+      {node.type === "video" && !agentOn && (
+        <VideoParams node={node} opts={opts} onUpdateNode={onUpdateNode} allNodes={allNodes} />
+      )}
 
       {node.type === "last_frame" && (
         <label className="rounded-ctl border border-line2 bg-panel2 p-2.5 flex items-center gap-2 cursor-pointer">

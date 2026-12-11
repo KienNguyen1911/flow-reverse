@@ -433,6 +433,7 @@ class FlowClient:
         seed: Optional[int] = None,
         dry_run: bool = False,
         remove_watermark: bool = True,
+        upscale_2k: bool = True,
         poll_timeout_s: float = 150.0,
         anti_abuse_retries: int = 1,
         reference: Optional[ReferenceTemplate] = None,
@@ -473,6 +474,7 @@ class FlowClient:
                 seed=seed_v,
                 dry_run=dry_run,
                 remove_watermark=remove_watermark,
+                upscale_2k=upscale_2k,
                 poll_timeout_s=poll_timeout_s,
                 reference=reference,
                 reference_path=reference_path,
@@ -514,6 +516,7 @@ class FlowClient:
         seed: int,
         dry_run: bool,
         remove_watermark: bool = True,
+        upscale_2k: bool = True,
         poll_timeout_s: float,
         ev: EventFn,
         reference: Optional[ReferenceTemplate] = None,
@@ -539,7 +542,9 @@ class FlowClient:
 
                 # Đảm bảo composer UI ở chế độ Hình ảnh, đúng tỷ lệ, đúng model và đúng số lượng
                 # trước khi đính ảnh — request mồi của app mang theo đúng option đang hiển thị.
-                target_ratio = aspect_ratio or ("9:16" if int(aspect) == 2 else "16:9")
+                from .flow_catalog import IMAGE_ASPECT_ENUM
+                enum_to_label = {v: k for k, v in IMAGE_ASPECT_ENUM.items()}
+                target_ratio = aspect_ratio or enum_to_label.get(int(aspect), "16:9")
                 want_count = max(1, int(count or 1))
                 ev("step", f"kiểm tra và chuyển composer sang chế độ Hình ảnh ({target_ratio}, model={model_label or '?'}, x{want_count})...")
                 br.ensure_ui_image_mode(target_ratio, model_label=model_label, count=want_count)
@@ -564,7 +569,12 @@ class FlowClient:
                 # Always clear any leftover chips from previous runs
                 br.clear_reference_chips()
 
-                if actual_ref_paths:
+                from ..Bridge.flow.composer import expected_composer_text, has_mention_tokens
+
+                use_mentions = bool(actual_ref_paths) and has_mention_tokens(prompt)
+                resolved_refs: list[dict[str, Any]] = []
+
+                if actual_ref_paths and use_mentions:
                     from .project_media_registry import (
                         compute_alias_name,
                         get_project_media_registry,
@@ -572,8 +582,6 @@ class FlowClient:
 
                     pm_registry = get_project_media_registry()
                     account_key = getattr(self, "account_id", "default") or "default"
-
-                    resolved_refs: list[dict[str, Any]] = []
 
                     # 1. Deduplication & Upload Management (Upload Once per Project)
                     for idx, rpath in enumerate(actual_ref_paths):
@@ -641,10 +649,26 @@ class FlowClient:
                         project_id=project_id,
                         registry=pm_registry,
                     )
+                elif actual_ref_paths:
+                    # Manual mode: attach reference images in exact caller order without
+                    # injecting try-on declaration blocks or @mention chips into the prompt.
+                    for idx, rpath in enumerate(actual_ref_paths):
+                        ev("step", f"đính kèm ảnh tham chiếu #{idx+1}/{len(actual_ref_paths)}: {rpath.name}...")
+                        br.attach_reference_paste(
+                            rpath,
+                            settle_s=1.0,
+                            clear_existing=False,
+                            project_id=project_id,
+                        )
+                    ev("step", "nhập prompt thủ công vào composer...")
+                    br.type_prompt(prompt)
                 else:
                     ev("step", "nhập prompt vào composer...")
                     br.type_prompt(prompt)
-                br.click_generate(target_aspect=target_ratio, expected_prompt=prompt)
+                br.click_generate(
+                    target_aspect=target_ratio,
+                    expected_prompt=expected_composer_text(prompt, resolved_refs) if use_mentions else prompt,
+                )
                 cap = br.wait_capture(30.0)
                 app_reqid = extract_app_reqid(cap.url)
                 token, at_param = parse_app_capture(cap.body)
@@ -773,23 +797,50 @@ class FlowClient:
                 urls = find_signed_urls(data)
                 img.signed_url = urls[0] if urls else None
 
-                if img.signed_url:
-                    dest = run_dir / (_slugify(prompt) + ".jpg")
-                    ok, nbytes = br.download(img.signed_url, dest, on_event=ev)
+                dest = run_dir / (_slugify(prompt) + ".jpg")
+                ok, nbytes = False, 0
+                got_2k = False
+                if upscale_2k and img.media_id:
+                    ev("step", f"nâng cấp & tải ảnh 2K qua RPC SPrCad (media={img.media_id[:8]}…)...")
+                    ok, nbytes = br.upsample_image_2k(
+                        media_id=img.media_id,
+                        project_id=project_id,
+                        dest=dest,
+                        url_template=cap.url,
+                        at=at_param,
+                        reqid=(app_reqid or 100000) + 120000,
+                        on_event=ev,
+                    )
                     if ok:
-                        if remove_watermark:
-                            try:
-                                remove_image_watermark(
-                                    dest,
-                                    prefer_family="image",
-                                    log=lambda k, m: ev(k, m),
-                                )
-                                nbytes = dest.stat().st_size
-                            except Exception as wm_exc:  # noqa: BLE001
-                                ev("warn", f"xóa watermark ảnh bỏ qua: {wm_exc}")
-                        img.file_path = str(dest)
-                        img.file_bytes = nbytes
-                        ev("download", f"đã tải ảnh ({nbytes / 1024:.1f} KB) → {dest.name}")
+                        got_2k = True
+                        try:
+                            import cv2
+                            im_2k = cv2.imread(str(dest))
+                            if im_2k is not None:
+                                img.resolution = [int(im_2k.shape[1]), int(im_2k.shape[0])]
+                        except Exception:  # noqa: BLE001
+                            pass
+
+                if not ok and img.signed_url:
+                    ok, nbytes = br.download(img.signed_url, dest, on_event=ev)
+
+                if ok:
+                    if remove_watermark:
+                        try:
+                            remove_image_watermark(
+                                dest,
+                                prefer_family="image",
+                                log=lambda k, m: ev(k, m),
+                            )
+                            nbytes = dest.stat().st_size
+                        except Exception as wm_exc:  # noqa: BLE001
+                            ev("warn", f"xóa watermark ảnh bỏ qua: {wm_exc}")
+                    img.file_path = str(dest)
+                    img.file_bytes = nbytes
+                    ev(
+                        "download",
+                        f"đã tải ảnh {'2K ' if got_2k else ''}({nbytes / 1024:.1f} KB) → {dest.name}",
+                    )
 
                 ev("info", "reload trang project để ảnh mới hiện trên UI...")
                 self._reload_safe(br, ev)

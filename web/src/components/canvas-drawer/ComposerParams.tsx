@@ -1,6 +1,7 @@
 import type { NodeMediaOptions } from "../../types";
 import { LAST_FRAME_MAX_DURATION_S } from "../../durationScale";
 import { DurationSlider } from "../DurationSlider";
+import { isVideoRef } from "../canvas/graph";
 import type { CanvasDrawerNode } from "./types";
 
 /**
@@ -25,6 +26,8 @@ interface ParamsProps {
   node: CanvasDrawerNode;
   opts: NodeMediaOptions | null;
   onUpdateNode?: (id: string, patch: Partial<CanvasDrawerNode>) => void;
+  /** Mọi node canvas — cần để liệt kê node clip làm tham chiếu video. */
+  allNodes?: CanvasDrawerNode[];
 }
 
 /** Image node composer params: aspect ratio, model, count and seed. */
@@ -41,7 +44,13 @@ export function ImageParams({ node, opts, onUpdateNode }: ParamsProps) {
           onChange={(e) => onUpdateNode?.(node.id, { aspectRatio: e.target.value })}
           className="h-7 rounded-ctl border border-line2 bg-panel px-1.5 text-[11.5px] text-fg outline-none focus:border-acc cursor-pointer"
         >
-          {withCurrent(opts?.image.aspect_ratios ?? ["16:9", "4:3", "1:1", "3:4", "9:16"], node.aspectRatio).map((r) => (
+          {withCurrent(
+            opts?.image.aspect_ratios ?? [
+              "8:1", "4:1", "21:9", "16:9", "3:2", "4:3", "5:4",
+              "1:8", "1:4", "9:16", "2:3", "3:4", "4:5", "1:1",
+            ],
+            node.aspectRatio,
+          ).map((r) => (
             <option key={r} value={r}>
               {r}
             </option>
@@ -98,7 +107,7 @@ export function ImageParams({ node, opts, onUpdateNode }: ParamsProps) {
 }
 
 /** Video node composer params: sub-mode, model, ratio, resolution, duration, count and seed. */
-export function VideoParams({ node, opts, onUpdateNode }: ParamsProps) {
+export function VideoParams({ node, opts, onUpdateNode, allNodes }: ParamsProps) {
   const videoModels = opts?.video.models ?? [];
   const videoCounts = opts?.video.counts ?? [1, 2, 3, 4];
   const videoSubModes = opts?.video.sub_modes ?? ["frames", "ingredients"];
@@ -112,13 +121,14 @@ export function VideoParams({ node, opts, onUpdateNode }: ParamsProps) {
   // Flow lowers the ceiling to 10s once both frame slots are filled (slider max 12 → 7).
   const videoHasLastFrame =
     !!node?.videoLastFrameSourceId && (node?.videoSubMode ?? "frames") === "frames";
-  // A video reference leaves the Omni family entirely: `jIps6` / `abra_edit` takes its length
-  // from the clip, so whatever the slider says is ignored.
-  const videoUsesClipLength =
-    (node?.videoSubMode ?? "frames") === "ingredients" && !!node?.videoReferenceTitle;
   const videoHasResolution = activeVideoModel?.has_resolution ?? true;
   const videoHasDuration = activeVideoModel?.has_duration ?? true;
   const videoAspects = activeVideoModel?.aspect_ratios ?? opts?.video.aspect_ratios ?? ["16:9", "9:16"];
+  // A clip reference only exists in "Thành phần", and it decides the whole submit.
+  const clipCandidates =
+    allNodes && (node.videoSubMode ?? "frames") === "ingredients"
+      ? allNodes.filter((c) => isVideoRef(c) && c.id !== node.id)
+      : [];
 
   return (
     <div className="flex flex-col gap-2">
@@ -152,6 +162,37 @@ export function VideoParams({ node, opts, onUpdateNode }: ParamsProps) {
           </p>
         )}
       </div>
+
+      {/* Clip reference — only exists in "Thành phần", and it decides the whole submit
+          (`jIps6` / `abra_edit`). The list comes from the canvas, so the only way to add one
+          is to drag a video onto the canvas. */}
+      {(node.videoSubMode ?? "frames") === "ingredients" && (
+        <label className="rounded-ctl border border-line2 bg-panel2 p-2.5 flex flex-col gap-1">
+          <span className="text-[10px] text-mut block">Clip tham chiếu</span>
+          <select
+            value={node.videoReferenceSourceId ?? ""}
+            onChange={(e) =>
+              onUpdateNode?.(node.id, {
+                videoReferenceSourceId: e.target.value || null,
+                videoReferenceTitle: null,
+              })
+            }
+            className="h-7 rounded-ctl border border-line2 bg-panel px-1.5 text-[11.5px] text-fg outline-none focus:border-acc cursor-pointer"
+          >
+            <option value="">Không dùng clip tham chiếu</option>
+            {clipCandidates.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.fileName ?? c.id}
+              </option>
+            ))}
+          </select>
+          <span className="text-[10px] text-mut leading-snug">
+            {clipCandidates.length === 0
+              ? "Kéo video từ File Explorer vào canvas để tạo node clip."
+              : "Có clip tham chiếu thì submit đi jIps6 (model abra_edit), thời lượng lấy từ clip."}
+          </span>
+        </label>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         <label className="rounded-ctl border border-line2 bg-panel2 p-2.5 flex flex-col gap-1">
@@ -247,7 +288,6 @@ export function VideoParams({ node, opts, onUpdateNode }: ParamsProps) {
             maxAllowed={videoHasLastFrame ? LAST_FRAME_MAX_DURATION_S : undefined}
             enabled={videoHasDuration}
             onChange={(seconds) => onUpdateNode?.(node.id, { videoDurationS: seconds })}
-            clipLengthOverrides={videoUsesClipLength}
           />
         </div>
         <label className="rounded-ctl border border-line2 bg-panel2 p-2.5 flex flex-col gap-1">

@@ -22,7 +22,10 @@ export interface NodeOptionLists {
 }
 
 export function deriveNodeOptionLists(opts: NodeMediaOptions | null): NodeOptionLists {
-  const imageRatios = opts?.image.aspect_ratios ?? ["16:9", "4:3", "1:1", "3:4", "9:16"];
+  const imageRatios = opts?.image.aspect_ratios ?? [
+    "8:1", "4:1", "21:9", "16:9", "3:2", "4:3", "5:4",
+    "1:8", "1:4", "9:16", "2:3", "3:4", "4:5", "1:1",
+  ];
   // Aspect enum của ảnh là bằng chứng capture được ⇒ mọi tỷ lệ backend trả về đều dùng được.
   const verifiedRatios = new Set(opts?.image.aspect_ratios ?? imageRatios);
   const videoRatios = opts?.video.aspect_ratios ?? ["16:9", "9:16"];

@@ -348,8 +348,16 @@ export interface NodeVideoRequest {
   frame_path?: string | null;
   /** Ảnh khung "Kết thúc" (`frames` only) — bật RPC `nprQif`, trần thời lượng hạ xuống 10s. */
   last_frame_path?: string | null;
-  /** Tiêu đề (substring) clip trong dự án để gắn làm tham chiếu video — bật `jIps6`/`abra_edit`. */
+  /** Tiêu đề (substring) clip **có sẵn trong dự án** để gắn làm tham chiếu video — bật `jIps6`/`abra_edit`. */
   video_reference_title?: string | null;
+  /**
+   * File clip local (hoặc URL `/api/uploads|references|node/files/...`) sẽ được upload vào dự án
+   * Flow qua picker "Tải nội dung nghe nhìn lên" rồi gắn làm tham chiếu video. Dùng cho clip người
+   * dùng kéo từ file explorer vào canvas — thứ Flow không thể thấy nếu chỉ có đường dẫn trên máy.
+   */
+  video_reference_path?: string | null;
+  /** Tên hiển thị của clip đó (để chọn đúng dòng trong picker). */
+  video_reference_name?: string | null;
   reference_image_path?: string | null;
   reference_image_paths?: string[];
   image_prompt?: string | null;
@@ -596,4 +604,17 @@ export interface WorkspaceProject {
   flowProjects?: Record<string, string>;
   nodeCount?: number;
   assetCount?: number;
+}
+
+export type PromptCategory = "image" | "video" | "general";
+
+export interface SavedPrompt {
+  id: string;
+  title: string;
+  prompt: string;
+  category: PromptCategory;
+  tags: string[];
+  image_url?: string | null;
+  created_at_ms: number;
+  updated_at_ms: number;
 }

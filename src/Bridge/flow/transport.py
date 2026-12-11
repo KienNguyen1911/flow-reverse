@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Optional
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .common import (
     DEFAULT_UA,
@@ -19,7 +19,18 @@ from .common import (
     HttpStatusError,
     jitter,
 )
-from .protocol import AppCapture, FireResult, SessionCtx, extract_app_reqid
+from .protocol import (
+    IMAGE_UPSAMPLE_RPC,
+    RECAPTCHA_ENTERPRISE_SITEKEY,
+    AppCapture,
+    FireResult,
+    SessionCtx,
+    build_image_upsample_2k_args,
+    build_rpc_url_from_template,
+    extract_app_reqid,
+    extract_upsampled_image_bytes,
+    parse_batchexecute_text,
+)
 
 
 class TransportMixin:
@@ -157,3 +168,73 @@ class TransportMixin:
                 delay = base_delay_s * (2 ** a) + jitter(1.0, 0.5)
                 time.sleep(delay)
         return False, 0
+
+    def mint_recaptcha_token(
+        self,
+        action: str = "IMAGE_GENERATION",
+        sitekey: str = RECAPTCHA_ENTERPRISE_SITEKEY,
+    ) -> Optional[str]:
+        """Mint a fresh reCAPTCHA Enterprise token inside the live Flow page."""
+        js = f"""async () => {{
+            try {{
+                if (!window.grecaptcha || !window.grecaptcha.enterprise || typeof window.grecaptcha.enterprise.execute !== 'function') {{
+                    return null;
+                }}
+                return await window.grecaptcha.enterprise.execute({json.dumps(sitekey)}, {{ action: {json.dumps(action)} }});
+            }} catch (e) {{
+                return null;
+            }}
+        }}"""
+        try:
+            tok = self.page.evaluate(js)
+            return tok if isinstance(tok, str) and len(tok) > 20 else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def upsample_image_2k(
+        self,
+        *,
+        media_id: str,
+        project_id: str,
+        dest: Path,
+        url_template: str,
+        at: str,
+        reqid: int,
+        timeout_s: float = 45.0,
+        on_event: Optional[EventFn] = None,
+    ) -> tuple[bool, int]:
+        """Upsample an image to 2K via ``SPrCad`` and write the resulting bytes to ``dest``."""
+        if not media_id or not project_id:
+            return False, 0
+        tok = self.mint_recaptcha_token("IMAGE_GENERATION")
+        if not tok:
+            if on_event:
+                on_event("warn", "Không mint được reCAPTCHA token cho 2K upsample, dùng bản gốc 1K.", None)
+            return False, 0
+        args = build_image_upsample_2k_args(
+            media_id=media_id,
+            project_id=project_id,
+            recaptcha_token=tok,
+        )
+        freq = json.dumps([[[IMAGE_UPSAMPLE_RPC, json.dumps(args, separators=(",", ":")), None, "generic"]]], separators=(",", ":"))
+        body = urlencode({"f.req": freq, "at": at})
+        url = build_rpc_url_from_template(url_template, IMAGE_UPSAMPLE_RPC, reqid)
+        try:
+            fr = self.fire(url, body, timeout_s=timeout_s, poll_s=0.4)
+            parsed = parse_batchexecute_text(fr.text)
+            if not parsed.get("ok"):
+                if on_event:
+                    on_event("warn", f"2K upsample ({IMAGE_UPSAMPLE_RPC}) bị từ chối: {parsed.get('detail') or parsed.get('grpc_code')}", None)
+                return False, 0
+            raw = extract_upsampled_image_bytes(parsed.get("data"))
+            if not raw:
+                if on_event:
+                    on_event("warn", f"2K upsample ({IMAGE_UPSAMPLE_RPC}) không trả về dữ liệu ảnh.", None)
+                return False, 0
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(raw)
+            return True, len(raw)
+        except Exception as exc:  # noqa: BLE001
+            if on_event:
+                on_event("warn", f"2K upsample thất bại ({exc}), fallback về bản 1K.", None)
+            return False, 0

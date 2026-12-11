@@ -253,6 +253,7 @@ export function PromptEditorModal({
   onClose,
   placeholder,
   maxChars,
+  headerActions,
   footer,
 }: {
   open: boolean;
@@ -262,6 +263,7 @@ export function PromptEditorModal({
   onClose: () => void;
   placeholder?: string;
   maxChars?: number;
+  headerActions?: React.ReactNode;
   footer?: React.ReactNode;
 }) {
   useEffect(() => {
@@ -296,13 +298,16 @@ export function PromptEditorModal({
             </span>
             <span className="text-[12.5px] font-bold text-fg truncate">{title}</span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-7 px-2.5 rounded-ctl border border-line2 bg-panel text-[11px] font-semibold text-dim hover:text-fg cursor-pointer transition-colors"
-          >
-            Đóng (Esc)
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {headerActions}
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-7 px-2.5 rounded-ctl border border-line2 bg-panel text-[11px] font-semibold text-dim hover:text-fg cursor-pointer transition-colors"
+            >
+              Đóng (Esc)
+            </button>
+          </div>
         </header>
         <div className="flex-1 min-h-0 p-4 overflow-y-auto slim-scroll flex flex-col gap-3">
           <PromptEditor

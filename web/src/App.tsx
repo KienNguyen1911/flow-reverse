@@ -11,6 +11,8 @@ import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
 import { TopBar } from "./components/TopBar";
 import { AssetDrawer } from "./components/AssetDrawer";
 import { ProjectManagerModal } from "./components/ProjectManagerModal";
+import { PromptBuilderModal } from "./components/PromptBuilderModal";
+import { PromptLibraryModal } from "./components/PromptLibraryModal";
 import { api } from "./api";
 import type { WorkspaceCanvasState, WorkspaceProject } from "./types";
 
@@ -68,6 +70,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>("gallery");
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
+  const [promptBuilderOpen, setPromptBuilderOpen] = useState(false);
+  const [promptLibraryOpen, setPromptLibraryOpen] = useState(false);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [projectSaveState, setProjectSaveState] = useState<WorkspaceSaveState>("idle");
@@ -105,6 +109,9 @@ export default function App() {
       ) {
         return;
       }
+      // A bare 'A'. Ctrl/Cmd+A is "select every node on the canvas" and must not also open
+      // the drawer — both handlers see the same keydown, so the modifier is filtered here.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "a" || e.key === "A") {
         e.preventDefault();
         setAssetDrawerOpen((prev) => !prev);
@@ -322,6 +329,8 @@ export default function App() {
         projectCount={workspaceProjects.length}
         projectSaveState={projectSaveState}
         onOpenProjectManager={() => setProjectManagerOpen(true)}
+        onOpenPromptBuilder={() => setPromptBuilderOpen(true)}
+        onOpenPromptLibrary={() => setPromptLibraryOpen(true)}
       />
 
       {/* Full-screen Canvas Workspace */}
@@ -354,7 +363,7 @@ export default function App() {
         onRefreshUploaded={refreshAssetUploaded}
         onRefreshOutputs={refreshAssetOutputs}
         onInsertToCanvas={(item) => {
-          canvasRef.current?.addReferenceNode(item.url, item.name);
+          canvasRef.current?.addReferenceNode(item.url, item.name, item.category);
         }}
         projectId={activeWorkspaceId}
         activeProjectName={activeProject?.name ?? null}
@@ -397,6 +406,16 @@ export default function App() {
         onSetThumbnail={handleSetThumbnail}
         onRefresh={() => void refreshWorkspaceProjects()}
         busy={workspaceLoading}
+      />
+      {/* Prompt Builder Modal */}
+      <PromptBuilderModal
+        open={promptBuilderOpen}
+        onClose={() => setPromptBuilderOpen(false)}
+      />
+      {/* Prompt Library Modal */}
+      <PromptLibraryModal
+        open={promptLibraryOpen}
+        onClose={() => setPromptLibraryOpen(false)}
       />
     </div>
   );

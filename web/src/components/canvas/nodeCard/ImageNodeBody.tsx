@@ -47,14 +47,25 @@ export function ImageNodeBody({
   const { connectedSources, availableOptions, sourceBlocked } = sources;
 
   const ratioItems = useMemo(() => {
-    const base = imageRatios.length ? imageRatios : ["16:9", "4:3", "1:1", "3:4", "9:16"];
+    const base = imageRatios.length
+      ? imageRatios
+      : ["8:1", "4:1", "21:9", "16:9", "3:2", "4:3", "5:4", "1:8", "1:4", "9:16", "2:3", "3:4", "4:5", "1:1"];
     const list = base.includes(n.aspectRatio) ? base : [n.aspectRatio, ...base];
     const hints: Record<string, string> = {
-      "9:16": "Dọc (TikTok, Shorts)",
-      "16:9": "Ngang (YouTube)",
-      "1:1": "Vuông (Instagram)",
-      "4:3": "Ngang cổ điển",
-      "3:4": "Dọc chân dung",
+      "8:1": "Biểu ngữ rộng",
+      "4:1": "Toàn cảnh",
+      "21:9": "Điện ảnh",
+      "16:9": "Màn hình rộng",
+      "3:2": "Ảnh",
+      "4:3": "TV",
+      "5:4": "In",
+      "1:8": "Hình chữ nhật đứng",
+      "1:4": "Biểu ngữ dọc",
+      "9:16": "Tin bài (TikTok, Shorts)",
+      "2:3": "Áp phích",
+      "3:4": "Chân dung",
+      "4:5": "Bài đăng mạng xã hội",
+      "1:1": "Ảnh đại diện (Vuông)",
     };
     return list.map((r) => ({
       value: r,

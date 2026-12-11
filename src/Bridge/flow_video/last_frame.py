@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..flow_bridge import FlowBridge, PageInteractionError
+from .picker import add_to_prompt, close_picker, upload_file_into_picker
 
 SLOT_LABEL_FIRST = "Bắt đầu"
 SLOT_LABEL_LAST = "Kết thúc"
@@ -78,66 +79,6 @@ _PICKER_ROW_JS = r"""
           text: (hit.innerText || '').trim().slice(0, 40)};
 }
 """
-
-_ADD_TO_PROMPT_JS = r"""
-() => {
-  const n = s => (s || '').replace(/\s+/g, ' ').trim();
-  const btn = [...document.querySelectorAll('button')]
-    .find(b => n(b.innerText) === 'Thêm vào câu lệnh' && (b.offsetWidth || b.offsetHeight));
-  if (!btn) return null;
-  const r = btn.getBoundingClientRect();
-  return {x: r.x + r.width / 2, y: r.y + r.height / 2};
-}
-"""
-
-#: Press the picker's "Tải nội dung nghe nhìn lên" button, which opens a NATIVE file chooser
-#: (no ``input[type=file]`` exists in the DOM — the page hands the click to the OS dialog).
-_PICKER_UPLOAD_JS = r"""
-() => {
-  const n = s => (s || '').replace(/\s+/g, ' ').trim();
-  const panes = [...document.querySelectorAll('.cdk-overlay-pane')]
-    .filter(p => p.offsetWidth || p.offsetHeight);
-  const pane = panes[0];
-  if (!pane) return false;
-  const btn = [...pane.querySelectorAll('button')]
-    .find(b => n(b.innerText).includes('Tải nội dung nghe nhìn lên')
-            || n(b.innerText).toLowerCase().includes('upload media'));
-  if (!btn) return false;
-  btn.click();
-  return true;
-}
-"""
-
-#: True while the picker still shows an in-flight upload ("Đang tải lên …").
-_PICKER_UPLOADING_JS = r"""
-() => {
-  const panes = [...document.querySelectorAll('.cdk-overlay-pane')]
-    .filter(p => p.offsetWidth || p.offsetHeight);
-  if (!panes.length) return false;
-  const t = panes[0].innerText || '';
-  return t.includes('Đang tải lên') || /uploading/i.test(t);
-}
-"""
-
-#: Locate the just-uploaded asset row by filename inside the open picker.
-_PICKER_FILE_ROW_JS = r"""
-(want) => {
-  const panes = [...document.querySelectorAll('.cdk-overlay-pane')]
-    .filter(p => p.offsetWidth || p.offsetHeight);
-  const pane = panes[0];
-  if (!pane) return null;
-  const rows = [...pane.querySelectorAll('button.asset-item, [role="option"]')];
-  const hit = rows.find(r => {
-    const t = (r.innerText || '') + ' ' + (r.getAttribute('aria-label') || '');
-    return want ? t.includes(want) : true;
-  });
-  if (!hit) return null;
-  const r = hit.getBoundingClientRect();
-  return {x: r.x + r.width / 2, y: r.y + r.height / 2,
-          text: (hit.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60)};
-}
-"""
-
 
 class LastFrameMixin:
     """Read and fill the composer's ``Kết thúc`` (last frame) slot."""
@@ -221,13 +162,8 @@ class LastFrameMixin:
         page.wait_for_timeout(2500)
 
         # The picker opens the asset's detail pane; the chip only lands after "Thêm vào câu lệnh".
-        add = page.evaluate(_ADD_TO_PROMPT_JS)
-        if add:
-            page.mouse.click(add["x"], add["y"])
-            page.wait_for_timeout(2500)
-
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(400)
+        add_to_prompt(page, settle_ms=2500)
+        close_picker(page)
         media_id = self.last_frame_media_id(bridge)
         if not media_id:
             raise PageInteractionError(
@@ -275,53 +211,19 @@ class LastFrameMixin:
         page.mouse.click(box["x"], box["y"])
         page.wait_for_timeout(1500)
 
-        # Step 2: the picker's upload button hands the click to a native OS chooser, so the
-        # click must happen INSIDE expect_file_chooser or the dialog never gets captured.
-        try:
-            with page.expect_file_chooser(timeout=timeout_s * 1000) as fc:
-                clicked_upload = page.evaluate(_PICKER_UPLOAD_JS)
-            if not clicked_upload:
-                page.keyboard.press("Escape")
-                self._log("warn", "Picker không có nút 'Tải nội dung nghe nhìn lên'.")
-                return None
-            fc.value.set_files(str(path))
-        except Exception as exc:  # noqa: BLE001 - chooser is best-effort, verified below
-            self._log("warn", f"Không mở được hộp chọn file: {exc}")
-            page.keyboard.press("Escape")
+        # Step 2-3: upload through the picker and click the row it produced. The shared helper
+        # owns the two things that are easy to get wrong here: the click has to happen inside
+        # `expect_file_chooser` (the dialog is a native OS window), and the upload indicator
+        # has to be seen *and seen to clear* before the row is clickable.
+        if not upload_file_into_picker(
+            page, path, timeout_s=timeout_s, log=lambda m: self._log("warn", m)
+        ):
+            close_picker(page)
             return None
 
-        # Step 3: the row appears as "Đang tải lên <name>" and turns into "<name>" when the
-        # upload finishes. Checking only for absence is wrong — right after set_files the
-        # indicator has not rendered yet, so the loop would exit on the very first poll and
-        # the subsequent click would hit a row that is still uploading (which does nothing).
-        deadline = time.time() + timeout_s
-        saw_uploading = False
-        while time.time() < deadline:
-            uploading = page.evaluate(_PICKER_UPLOADING_JS)
-            if uploading:
-                saw_uploading = True
-            elif saw_uploading:
-                break
-            page.wait_for_timeout(700)
-        if not saw_uploading:
-            # Never saw the indicator: either the file uploaded instantly or the picker is
-            # showing a stale asset list. Give the list a moment, then match by name.
-            page.wait_for_timeout(1500)
-
-        row = page.evaluate(_PICKER_FILE_ROW_JS, path.name)
-        if row:
-            page.mouse.click(row["x"], row["y"])
-            page.wait_for_timeout(1800)
-        else:
-            self._log("warn", f"Không thấy asset {path.name!r} trong picker sau khi tải lên.")
-
         # Step 4: "Thêm vào câu lệnh" mounts the chip.
-        add = page.evaluate(_ADD_TO_PROMPT_JS)
-        if add:
-            page.mouse.click(add["x"], add["y"])
-            page.wait_for_timeout(2000)
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(400)
+        add_to_prompt(page, settle_ms=2000)
+        close_picker(page)
 
         media_id = self.last_frame_media_id(bridge)
         if media_id:

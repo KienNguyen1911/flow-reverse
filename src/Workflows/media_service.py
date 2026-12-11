@@ -18,9 +18,9 @@ Usage::
     vid = svc.generate_video(prompt="...", frame_path=img.file_path, aspect_ratio="9:16")
 
 Limitations (verified against docs/api_specs/*):
-* Image aspect ratios are an int enum; only ``16:9 == 3`` is verified. Extra
-  ratios must be captured with ``discovery/capture_image_aspects.py`` (written
-  to ``configs/image_aspect_enums.json``) — never guessed.
+* Image aspect ratios are an int enum; all 14 composer ratios (enums 1..14) are
+  verified and stored in ``src/Workflows/flow_catalog.py`` and
+  ``configs/image_aspect_enums.json`` — never guess unverified enums.
 * Video needs a starting frame in "Khung hình" (``macaron_cookie_i2v_<n>s``) or runs as
   text→video in "Thành phần"; both accept 3..15s on Omni 1.2 Flash.
 * Video duration is 3..15s (3..10s with a last frame) on Omni 1.2 Flash, which is the only
@@ -77,11 +77,9 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_NODE_OUT = ROOT / "out" / "nodes"
 IMAGE_ASPECT_CONFIG = ROOT / "configs" / "image_aspect_enums.json"
 
-#: Aspect enum values verified against a captured Flow request.
-#: ``docs/api_specs/flow_create_image.md`` §2: ``spec[4] = 3`` (16:9).
-#: 9:16 = 2 captured from the app's own blocked request (0 credit), 2026-10-28,
-#: via discovery/capture_image_aspects.py (traces/image_aspects_20261028T165133.json).
-#: 4:3 = 5, 1:1 = 1, 3:4 = 4 captured 0-credit on 2026-11-03 (discovery/probe_count_res.py).
+#: Aspect enum values verified against captured Flow requests (0-credit blocked ogiZ0b).
+#: 16:9=3, 9:16=2 (2026-10-28); 4:3=5, 1:1=1, 3:4=4 (2026-11-03);
+#: 2:3=6, 3:2=7, 4:5=8, 5:4=9, 21:9=10, 1:4=11, 4:1=12, 1:8=13, 8:1=14 (2026-12-10).
 #: Kept in sync with :mod:`src.Workflows.flow_catalog` (single source of truth).
 VERIFIED_IMAGE_ASPECTS: dict[str, int] = dict(IMAGE_ASPECT_ENUM)
 
@@ -251,6 +249,31 @@ def resolve_input_path(raw: Path | str) -> Path:
     return p
 
 
+def _collect_ingredient_ref_paths(
+    *,
+    reference_image_paths: Optional[list[Path | str]] = None,
+    reference_image_path: Optional[Path | str] = None,
+    frame_path: Optional[Path | str] = None,
+) -> list[Path]:
+    """Resolve and deduplicate existing reference image paths for ingredients mode."""
+    paths: list[Path] = []
+    if reference_image_paths:
+        for rp in reference_image_paths:
+            if rp:
+                p = resolve_input_path(rp)
+                if p.is_file() and p.resolve() not in paths:
+                    paths.append(p.resolve())
+    if reference_image_path:
+        p = resolve_input_path(reference_image_path)
+        if p.is_file() and p.resolve() not in paths:
+            paths.insert(0, p.resolve())
+    if frame_path:
+        p = resolve_input_path(frame_path)
+        if p.is_file() and p.resolve() not in paths:
+            paths.append(p.resolve())
+    return paths
+
+
 # --------------------------------------------------------------------------- #
 # Per-tab serialization
 # --------------------------------------------------------------------------- #
@@ -351,6 +374,10 @@ class NodeVideoResult:
     #: Ảnh khung "Kết thúc" đã gắn (None = video một khung). Khi có, submit đi RPC
     #: `nprQif` và Flow hạ trần thời lượng xuống 10s.
     last_frame_path: Optional[str] = None
+    #: Clip tham chiếu — file local đã upload vào dự án (RPC `jIps6`, key `abra_edit`).
+    video_reference_path: Optional[str] = None
+    #: Tiêu đề clip tham chiếu khi người dùng trỏ vào clip **có sẵn trong dự án**.
+    video_reference_title: Optional[str] = None
     reference_image_paths: Optional[list[str]] = None
     image_prompt: Optional[str] = None
     watermark_removed: bool = False
@@ -809,14 +836,24 @@ class MediaService:
         count: int = 1,
         reference_paths: Optional[list[Path | str]] = None,
         video_reference_title: Optional[str] = None,
+        video_reference_path: Optional[Path | str] = None,
+        video_reference_name: Optional[str] = None,
         on_event: Optional[Callable[..., None]] = None,
     ) -> Path:
         """Bridge-level text/ingredients video call under the lock.
 
-        ``video_reference_title`` switches the submit to the video-reference path (``jIps6``,
-        key ``abra_edit``) by mounting a clip from the project; image references are ignored
-        then because Flow fires a single submit RPC.
+        A clip reference switches the submit to the ``jIps6`` path (key ``abra_edit``) by
+        mounting a video chip; image references are ignored then because Flow fires a single
+        submit RPC. The clip is named either by ``video_reference_title`` (already in the
+        project) or by ``video_reference_path`` (a local file, uploaded through the picker
+        first); the path wins when both are set.
         """
+        has_clip = video_reference_path is not None or video_reference_title is not None
+        resolved_refs = (
+            _collect_ingredient_ref_paths(reference_image_paths=reference_paths)
+            if reference_paths and not has_clip
+            else []
+        )
         plan = plan_video_submit(
             aspect_ratio=aspect_ratio,
             model=model,
@@ -824,10 +861,23 @@ class MediaService:
             resolution=resolution,
             duration_s=duration_s,
             count=count,
+            has_references=bool(resolved_refs),
         )
         model_info, ratio = plan.model, plan.ratio
         res_label, duration = plan.resolution, plan.duration_s
         n, capture_res, key = plan.count, plan.capture_res, plan.model_key
+        # A clip reference reuses the `jIps6` layout, whose key is fixed: the plan's Omni key
+        # would describe a submit that is not the one being fired.
+        if has_clip:
+            key = VIDEO_EDIT_MODEL_KEY
+        # The canvas stores the clip as a served URL (`/api/uploads/...`); the bridge needs a
+        # path on this machine to hand to the OS file chooser. Resolving it here keeps that
+        # mapping in one place instead of making every caller translate.
+        clip_file: Optional[Path] = None
+        if video_reference_path is not None:
+            clip_file = resolve_input_path(str(video_reference_path))
+            if not clip_file.is_file():
+                raise FileNotFoundError(f"Không tìm thấy file clip tham chiếu: {video_reference_path}")
         if not (prompt or "").strip():
             raise ValueError("prompt rỗng")
         prompt = (prompt or "").strip()
@@ -846,6 +896,8 @@ class MediaService:
                     resolution=res_label,
                     reference_paths=reference_paths,
                     video_reference_title=video_reference_title,
+                    video_reference_path=clip_file,
+                    video_reference_name=video_reference_name,
                     model_key=key,
                     model_label=model_info.label,
                     count=n,
@@ -873,6 +925,8 @@ class MediaService:
                         resolution=res_label,
                         reference_paths=reference_paths,
                         video_reference_title=video_reference_title,
+                        video_reference_path=clip_file,
+                        video_reference_name=video_reference_name,
                         model_key=key,
                         model_label=model_info.label,
                         count=n,
@@ -909,6 +963,8 @@ class MediaService:
         agent_mode: bool = False,
         last_frame_path: Optional[Path | str] = None,
         video_reference_title: Optional[str] = None,
+        video_reference_path: Optional[Path | str] = None,
+        video_reference_name: Optional[str] = None,
         on_event: Optional[Callable[..., None]] = None,
     ) -> NodeVideoResult:
         """Generate ``count`` videos for one node, mirroring the Flow composer.
@@ -922,14 +978,45 @@ class MediaService:
         * ``sub_mode="ingredients"`` (Thành phần / text→video, ``YhhmEf``): prompt-driven,
           with optional reference images uploaded as ingredient chips into the composer.
 
+        A clip reference (``video_reference_title`` for a clip already in the project,
+        ``video_reference_path`` for a local file) replaces both of those shapes with
+        ``jIps6`` / ``abra_edit`` and forces ``ingredients``: Flow fires one submit RPC and a
+        video chip takes precedence over image ingredients.
+
         ``agent_mode`` mirrors the composer's "Tác nhân" chip: Flow hides the
         model/sub-mode/aspect/resolution/duration/count controls, so the catalog
         defaults are used and the result says so.
         """
         t0 = time.time()
+        # A clip reference forces "Thành phần": the chip only exists there, and the route
+        # already collapses the sub-mode for the same reason. Doing it here too keeps the
+        # two entry points (HTTP and direct callers) from disagreeing.
+        has_clip = video_reference_path is not None or video_reference_title is not None
+        if has_clip:
+            sub_mode = "ingredients"
         # A last frame only exists in the "Khung hình" sub-mode; the ingredients composer has
         # no "Kết thúc" slot, so drop it rather than silently ignoring it later.
         wants_last_frame = bool(last_frame_path) and str(sub_mode or "frames").strip().lower() == "frames"
+        is_ingredients = str(sub_mode or "frames").strip().lower() == "ingredients"
+        # Resolve the clip now so a missing file fails before anything is uploaded or charged,
+        # and so the result/manifest records the path that actually drove the render.
+        clip_file: Optional[Path] = None
+        if video_reference_path is not None:
+            clip_file = resolve_input_path(str(video_reference_path))
+            if not clip_file.is_file():
+                raise FileNotFoundError(f"Không tìm thấy file clip tham chiếu: {video_reference_path}")
+        actual_ref_paths = (
+            _collect_ingredient_ref_paths(
+                reference_image_paths=reference_image_paths,
+                reference_image_path=reference_image_path,
+                frame_path=frame_path,
+            )
+            # A clip reference makes the image ingredients irrelevant: Flow fires one submit
+            # RPC and a video chip wins over image chips. Dropping them here (rather than
+            # sending both) keeps the result and the log from naming inputs nothing used.
+            if is_ingredients and not has_clip
+            else []
+        )
         plan = plan_video_submit(
             aspect_ratio=aspect_ratio,
             model=model,
@@ -939,6 +1026,7 @@ class MediaService:
             count=count,
             agent_mode=agent_mode,
             has_last_frame=wants_last_frame,
+            has_references=bool(actual_ref_paths) and not has_clip,
         )
         ratio, model_info, sub = plan.ratio, plan.model, plan.sub_mode
         res_label, duration = plan.resolution, plan.duration_s
@@ -953,24 +1041,6 @@ class MediaService:
         if not (prompt or "").strip():
             raise ValueError("prompt rỗng")
         prompt = (prompt or "").strip()
-
-        # Collect & resolve all reference image paths (only in ingredients mode)
-        actual_ref_paths: list[Path] = []
-        if sub == "ingredients":
-            if reference_image_paths:
-                for rp in reference_image_paths:
-                    if rp:
-                        p = resolve_input_path(rp)
-                        if p.is_file() and p.resolve() not in actual_ref_paths:
-                            actual_ref_paths.append(p.resolve())
-            if reference_image_path:
-                p = resolve_input_path(reference_image_path)
-                if p.is_file() and p.resolve() not in actual_ref_paths:
-                    actual_ref_paths.insert(0, p.resolve())
-            if frame_path:
-                p = resolve_input_path(frame_path)
-                if p.is_file() and p.resolve() not in actual_ref_paths:
-                    actual_ref_paths.append(p.resolve())
 
         with self._lock:
             project = self.resolve_project(project_id, workspace_project_id=workspace_project_id, on_event=on_event)
@@ -1060,10 +1130,13 @@ class MediaService:
                 model_label=model_info.label,
                 # A video reference takes the `jIps6` path, whose key is `abra_edit`: the
                 # duration lives in the clip, so the plan's Omni key would misreport it.
-                model_key=VIDEO_EDIT_MODEL_KEY if video_reference_title is not None else model_key,
+                model_key=VIDEO_EDIT_MODEL_KEY if has_clip else model_key,
                 sub_mode=sub,
                 count=n,
                 agent_mode=agent_mode,
+                # What the clip was, so the manifest can say which file drove the render.
+                video_reference_path=(str(clip_file) if clip_file else None),
+                video_reference_title=video_reference_title,
             )
 
             if dry_run:
@@ -1083,6 +1156,11 @@ class MediaService:
             video_path = run_dir / "video.mp4"
             if sub == "ingredients":
                 ref_desc = f"kèm {len(actual_ref_paths)} ảnh tham chiếu" if actual_ref_paths else "không cần frame"
+                if has_clip:
+                    ref_desc = (
+                        "kèm clip tham chiếu "
+                        f"{video_reference_name or video_reference_title or video_reference_path}"
+                    )
                 self._emit(
                     on_event,
                     "step",
@@ -1103,6 +1181,8 @@ class MediaService:
                     count=n,
                     reference_paths=actual_ref_paths if actual_ref_paths else None,
                     video_reference_title=video_reference_title,
+                    video_reference_path=video_reference_path,
+                    video_reference_name=video_reference_name,
                     on_event=on_event,
                 )
             else:

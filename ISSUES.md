@@ -60,6 +60,16 @@ trước đây chỉ try-on dùng. Node `last_frame` cho phép nối chuỗi vid
 
 Nếu bạn định làm lookbook trên canvas thì (b) đáng làm; nếu không, (a).
 
+### A-4. Nano Banana Pro đã biến mất khỏi menu Flow (Ultra còn tới 22/12) — giữ hay bỏ `nano_banana_pro` khỏi catalog?
+
+Quan sát UI ngày 2026-12-10 (trên profile `kiennd-study`): menu model ảnh chỉ còn
+`Nano Banana 2 Lite`, `Nano Banana 2.1`, và `Nano Banana 3`. Modal thông báo của Flow ghi rõ:
+*"Nano Banana 3 replaces Nano Banana Pro (AI Ultra keeps access through December 22)."*
+
+**Chọn một:**
+- (a) Giữ `nano_banana_pro` trong `flow_catalog.py` tới khi hoàn tất capture `Nano Banana 3` hoặc qua ngày 22/12 (tránh vỡ canvas/tài khoản AI Ultra còn dùng tạm).
+- (b) Bỏ `nano_banana_pro` khỏi danh sách model ảnh ngay sau ngày 22/12 (hoặc chuyển sang alias một chiều khi đã có key của `Nano Banana 3`).
+
 ---
 
 ## B. Code chết còn sót lại (tôi chưa xoá vì nằm ngoài phạm vi bạn giao)
@@ -144,3 +154,15 @@ Nếu muốn dọn thì nên làm thành một việc riêng.
 - `scripts/cutout_items.py` vẫn dùng được (tách nền sản phẩm), nhưng **không còn là bước
   nào của pipeline**: skill `lookbook-item-cutout-prompter` giờ chỉ sinh coordinate sheet,
   và sheet có chữ nằm sẵn trong pixel nên rembg sẽ cắt luôn chữ.
+
+---
+
+## F. Cần capture — ngoài phạm vi (không đụng lớp bridge)
+
+Các hạng mục dưới đây phát hiện khi kiểm tra UI ngày 2026-12-10 ở `docs/api_specs/flow_create_image.md`,
+nhưng muốn thêm vào `flow_catalog.py` hoặc sửa driver composer thì **cần capture request thật ở lớp bridge** (chưa thực hiện, giữ nguyên code hiện tại):
+
+- **F-1. `Nano Banana 3` (model key + `1K`/`2K`):** chưa có model key wire của `Nano Banana 3` và field truyền lựa chọn độ phân giải `1K` / `2K`.
+- **F-2. `Cấp độ tư duy` (`Thấp` / `Trung bình` / `Cao`):** xuất hiện trên `Nano Banana 2.1` và `Nano Banana 3`, chưa có field wire trong `ogiZ0b`.
+- **F-3. Enum cho 9 tỷ lệ ảnh mới — ĐÃ XONG (2026-12-10):** Đã capture 0-credit đủ cả 14 tỷ lệ (`1:1=1` .. `8:1=14`) và cập nhật `flow_catalog.py`, `configs/image_aspect_enums.json`, `media_probe.py`, `flow_client.py`, FE.
+- **F-4. Composer driver ảnh — ĐÃ CẬP NHẬT TỶ LỆ (2026-12-10):** `src/Bridge/flow/composer.py` đã hỗ trợ dropdown `Tỷ lệ khung hình` 14 mục (`_select_image_aspect`); phần chọn `"Nano Banana 3"` trong menu model chờ hoàn tất F-1/F-2.

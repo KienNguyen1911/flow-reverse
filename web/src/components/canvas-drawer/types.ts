@@ -14,6 +14,12 @@ export interface CanvasDrawerNode {
   label?: string | null;
   prompt: string;
   fileName?: string | null;
+  /**
+   * Loại media của node tham chiếu (`ref`). Ảnh tham chiếu làm nguyên liệu ảnh; video tham chiếu
+   * chỉ gắn được vào ô "Clip tham chiếu" của node Video (sub-mode `ingredients`, RPC `jIps6`).
+   * Vắng mặt = `image` (mọi node lưu trước tính năng này đều là ảnh).
+   */
+  mediaKind?: "image" | "video";
   aspectRatio: string;
   seed: number | null;
   sourceImageId: string | null;
@@ -42,8 +48,15 @@ export interface CanvasDrawerNode {
   /**
    * Tiêu đề clip trong dự án để gắn làm tham chiếu video (chỉ sub-mode `ingredients`).
    * Có giá trị thì Flow bỏ họ Omni: RPC `jIps6`, model key `abra_edit`, duration nằm ở clip.
+   * Chỉ dùng khi KHÔNG nối node clip tham chiếu nào — xem `videoReferenceSourceId`.
    */
   videoReferenceTitle?: string | null;
+  /**
+   * Node tham chiếu (`ref` + `mediaKind: "video"`) đang giữ clip tham chiếu. Node này được
+   * upload vào dự án Flow qua picker "Tải nội dung nghe nhìn lên" trước khi submit.
+   * Nối được thì nó thắng `videoReferenceTitle`; nối node là cách UI hiện clip thực tế.
+   */
+  videoReferenceSourceId?: string | null;
   /**
    * Flow composer đang ở chế độ "Tác nhân" (Agent). Khi bật, Flow ẩn toàn bộ
    * model/tỷ lệ/độ phân giải/thời lượng/số lượng ⇒ node không cho chọn và chỉ gửi prompt.
